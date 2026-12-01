@@ -52,8 +52,8 @@
         <div class="card">
             <div class="table-responsive">
                 <table class="data-table" id="fee-structures-table">
-                    <thead><tr><th>Source</th><th>Fee Name</th><th>Category</th><th>Fee Code</th><th>Academic Year</th><th>Level</th><th id="fee-structures-applicability-heading" hidden>Applicable Combinations</th><th>Class Range</th><th>Frequency</th><th>Amount</th><th>Status</th><th>Active</th></tr></thead>
-                    <tbody id="fee-structures-table-body"><tr><td colspan="11" class="text-center py-4 text-muted">Loading fees...</td></tr></tbody>
+                    <thead><tr><th>Source</th><th>Fee Name</th><th>Category</th><th>Fee Code</th><th>Academic Year</th><th>Level</th><th id="fee-structures-applicability-heading" hidden>Applicable Combinations</th><th id="fee-structures-school-day-heading" hidden>School Day</th><th>Class Range</th><th>Frequency</th><th>Amount</th><th>Status</th><th>Active</th></tr></thead>
+                    <tbody id="fee-structures-table-body"><tr><td colspan="13" class="text-center py-4 text-muted">Loading fees...</td></tr></tbody>
                 </table>
             </div>
             <div class="ba-pagination-footer">
@@ -91,6 +91,10 @@
                 <div class="ba-flex-panel fee-create-academic-row">
                     <div class="form-group ba-flex-1"><label for="fee-create-year">Academic Year <span class="text-danger">*</span></label><select id="fee-create-year" class="detail-input w-100" required><option value="">Select Academic Year</option></select></div>
                     <div class="form-group ba-flex-1"><label for="fee-create-level">Level <span class="text-danger">*</span></label><select id="fee-create-level" class="detail-input w-100" required><option value="">Select Level</option></select></div>
+                </div>
+                <div id="fee-create-school-day-type-wrap" class="form-group fee-create-school-day-type hidden">
+                    <label for="fee-create-school-day-type">School Day Type <span class="text-danger">*</span></label>
+                    <select id="fee-create-school-day-type" class="detail-input w-100"><option value="">Select School Day Type</option><option value="HALF_DAY">Half Day</option><option value="FULL_DAY">Full Day</option></select>
                 </div>
                 <div id="fee-create-applicability-wrap" class="fee-create-applicability-wrap hidden" aria-live="polite">
                     <div class="form-group fee-create-applicability-type">
@@ -147,7 +151,11 @@
             <div class="ba-flex-panel"><div class="form-group ba-flex-1"><label>Fee Name</label><div class="detail-input" id="fee-mandatory-view-name">—</div></div><div class="form-group ba-flex-1"><label>Category</label><div class="detail-input" id="fee-mandatory-view-type">—</div></div><div class="form-group ba-flex-1"><label>Fee Code</label><div class="detail-input" id="fee-mandatory-view-code">—</div></div></div>
             <div class="ba-flex-panel"><div class="form-group ba-flex-1"><label>Amount</label><div class="detail-input" id="fee-mandatory-view-amount">—</div></div><div class="form-group ba-flex-1"><label>Charging Frequency</label><div class="detail-input" id="fee-mandatory-view-frequency">—</div></div><div class="form-group ba-flex-1"><label>Version</label><div class="detail-input" id="fee-mandatory-view-version">—</div></div></div>
             <h3 class="mt-3 mb-3">Academic Assignment</h3>
-            <div class="ba-flex-panel"><div class="form-group ba-flex-1"><label>Academic Year</label><div class="detail-input" id="fee-mandatory-view-year">—</div></div><div class="form-group ba-flex-1"><label>Level</label><div class="detail-input" id="fee-mandatory-view-level">—</div></div><div class="form-group ba-flex-1"><label>Start Class</label><div class="detail-input" id="fee-mandatory-view-start-class">—</div></div><div class="form-group ba-flex-1"><label>End Class</label><div class="detail-input" id="fee-mandatory-view-end-class">—</div></div></div>
+            <div class="ba-flex-panel"><div class="form-group ba-flex-1"><label>Academic Year</label><div class="detail-input" id="fee-mandatory-view-year">—</div></div><div class="form-group ba-flex-1"><label>Level</label><div class="detail-input" id="fee-mandatory-view-level">—</div></div><div class="form-group ba-flex-1 hidden" id="fee-mandatory-view-school-day-type-wrap"><label>School Day Type</label><div class="detail-input" id="fee-mandatory-view-school-day-type">—</div></div><div class="form-group ba-flex-1"><label>Start Class</label><div class="detail-input" id="fee-mandatory-view-start-class">—</div></div><div class="form-group ba-flex-1"><label>End Class</label><div class="detail-input" id="fee-mandatory-view-end-class">—</div></div></div>
+            <div id="fee-mandatory-view-applicability-wrap" class="form-group hidden">
+                <label>Applicable Combinations</label>
+                <div id="fee-mandatory-view-applicability" class="d-flex flex-wrap gap-2" aria-live="polite"></div>
+            </div>
             <h3 class="mt-3 mb-3">Record Information</h3>
             <div class="ba-flex-panel"><div class="form-group ba-flex-1"><label>Published At</label><div class="detail-input" id="fee-mandatory-view-published">—</div></div><div class="form-group ba-flex-1"><label>Created At</label><div class="detail-input" id="fee-mandatory-view-created">—</div></div><div class="form-group ba-flex-1"><label>Last Updated</label><div class="detail-input" id="fee-mandatory-view-updated">—</div></div></div>
             <div class="form-group"><label>Remarks</label><div class="detail-input" id="fee-mandatory-view-remarks">—</div></div>
@@ -192,6 +200,30 @@
             <footer class="employee-confirm-actions">
                 <button type="button" id="fee-create-combinations-cancel" class="btn-secondary">Cancel</button>
                 <button type="button" id="fee-create-combinations-apply" class="btn-primary"><i class="bi bi-check2"></i> Apply Selection</button>
+            </footer>
+        </section>
+    </div>
+
+    <!-- Read-only modal: uses the established Applicable Combinations design from admin.css. -->
+    <div id="fee-view-combinations-overlay" class="fee-applicable-combinations-overlay" aria-hidden="true">
+        <section id="fee-view-combinations-dialog" class="fee-applicable-combinations-dialog" role="dialog"
+                 aria-modal="true" aria-labelledby="fee-view-combinations-title" tabindex="-1">
+            <header class="fee-applicable-combinations-header">
+                <h3 id="fee-view-combinations-title">Applicable Combinations</h3>
+                <button type="button" id="fee-view-combinations-close" class="fee-applicable-combinations-close" aria-label="Close">&times;</button>
+            </header>
+            <div class="fee-applicable-combinations-body">
+                <div class="fee-applicable-combinations-meta">
+                    <div><span>Level:</span><strong id="fee-view-combination-level">Senior Secondary (A’ Level)</strong></div>
+                    <div><span>Fee Name:</span><strong id="fee-view-combination-fee-name">—</strong></div>
+                    <strong id="fee-view-combination-count" class="fee-applicable-combinations-total">Total: 0 Combinations</strong>
+                </div>
+                <label class="fee-combinations-search-label" for="fee-view-combination-search">Search combinations</label>
+                <input type="search" id="fee-view-combination-search" class="detail-input w-100" maxlength="100" placeholder="Search combination...">
+                <div id="fee-view-combination-list" class="fee-applicable-combinations-list" role="list" aria-label="Saved applicable combinations"></div>
+            </div>
+            <footer class="fee-applicable-combinations-footer">
+                <button type="button" id="fee-view-combinations-close-footer" class="btn-secondary">Close</button>
             </footer>
         </section>
     </div>

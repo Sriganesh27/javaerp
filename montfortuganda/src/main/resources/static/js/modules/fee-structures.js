@@ -35,7 +35,7 @@
         root = viewElement?.querySelector(ROOT_SELECTOR) || document.querySelector(ROOT_SELECTOR);
         if (!root || root.dataset.initialized === 'true' || root.dataset.initialized === 'initializing') return;
         root.dataset.initialized = 'initializing';
-        state = { source: 'MANDATORY', combinationOptions: [], combinationOptionsLoaded: false, selectedCombinationIds: [], selectedCombinationLabels: {}, draftCombinationIds: [], combinationModalPreviousFocus: null, combinationRequestId: 0, classRequestId: 0, page: 0, size: Number(el('#fee-structures-page-size').value) || 10, totalPages: 0, totalElements: 0, requestId: 0, loading: false, saving: false, years: [], levels: [], hasSeniorSecondaryLevel: false, selectedRecord: null, editingRecord: null, confirmationResolver: null, previousFocus: null, appliedFilters: { source: '', academicYearId: '', levelId: '', classId: '', status: '' } };
+        state = { source: 'MANDATORY', combinationOptions: [], combinationOptionsLoaded: false, selectedCombinationIds: [], selectedCombinationLabels: {}, draftCombinationIds: [], combinationModalPreviousFocus: null, combinationRequestId: 0, classRequestId: 0, page: 0, size: Number(el('#fee-structures-page-size').value) || 10, totalPages: 0, totalElements: 0, requestId: 0, loading: false, saving: false, years: [], levels: [], hasSeniorSecondaryLevel: false, hasNurseryLevel: false, selectedRecord: null, editingRecord: null, confirmationResolver: null, previousFocus: null, appliedFilters: { source: '', academicYearId: '', levelId: '', classId: '', status: '' } };
         bindEvents();
         renderMessage('Loading fees...');
         setSelectLabel('#fee-structures-filter-year', 'Loading academic years...', true);
@@ -53,9 +53,11 @@
         if (referenceResult.status === 'fulfilled') {
             const reference = unwrapObject(referenceResult.value);
             state.levels = asList(reference.levels || reference.levelOptions || reference.availableLevels);
+            updateConditionalColumnVisibility();
             fillSelect('#fee-structures-filter-level', state.levels, 'All Levels', ['levelId', 'id'], ['levelName', 'name', 'levelCode']);
             fillSelect(root.querySelector('#fee-create-year'), state.years, 'Select Academic Year', ['academicYearId', 'id'], ['academicYearName', 'yearName', 'name', 'academicYearCode']);
             fillSelect(root.querySelector('#fee-create-level'), state.levels, 'Select Level', ['levelId', 'id'], ['levelName', 'name', 'levelCode']);
+            syncSchoolDayTypeVisibility();
         } else {
             setSelectError('#fee-structures-filter-level', 'Unable to load levels');
             showCreateError('Level options could not be loaded. Refresh the page and try again.');
@@ -66,6 +68,15 @@
     }
 
     function bindEvents() {
+        el('#fee-view-combinations-close').addEventListener('click', closeViewCombinationsModal);
+        el('#fee-view-combinations-close-footer').addEventListener('click', closeViewCombinationsModal);
+        el('#fee-view-combinations-overlay').addEventListener('click', event => {
+            if (event.target === el('#fee-view-combinations-overlay')) closeViewCombinationsModal();
+        });
+        el('#fee-view-combinations-overlay').addEventListener('keydown', event => {
+            if (event.key === 'Escape') { event.preventDefault(); closeViewCombinationsModal(); }
+        });
+        el('#fee-view-combination-search').addEventListener('input', renderViewCombinations);
         el('#fee-structures-confirm-submit').addEventListener('click', () => closeConfirmation(true));
         el('#fee-structures-confirm-cancel').addEventListener('click', () => closeConfirmation(false));
         el('#fee-structures-confirm-overlay').addEventListener('click', event => {
@@ -95,6 +106,7 @@
         root.querySelector('#fee-create-level').addEventListener('change', () => {
             state.source = 'MANDATORY';
             resetApplicabilityForLevelChange();
+            syncSchoolDayTypeVisibility();
             void loadCreateClasses();
         });
         mandatoryEl('#fee-create-applicability').addEventListener('change', () => void handleApplicabilityChange());
@@ -233,6 +245,8 @@
         if (applicability) applicability.value = '';
         mandatoryEl('#fee-create-applicability-wrap')?.classList.add('hidden');
         mandatoryEl('#fee-create-applicability-wrap')?.classList.remove('is-all');
+        mandatoryEl('#fee-create-school-day-type-wrap')?.classList.add('hidden');
+        if (mandatoryEl('#fee-create-school-day-type')) mandatoryEl('#fee-create-school-day-type').value = '';
         mandatoryEl('#fee-create-combination-summary')?.classList.add('hidden');
         updateCombinationSummary();
     }
@@ -282,6 +296,22 @@
         }
     }
 
+
+    function isNurseryLevel(levelId) {
+        const selected = (state?.levels || []).find(item => Number(item.levelId ?? item.id) === Number(levelId));
+        const name = String(selected?.levelName ?? selected?.name ?? selected?.levelCode ?? '').trim();
+        return name.toUpperCase() === 'NURSERY';
+    }
+
+    function syncSchoolDayTypeVisibility() {
+        const wrap = mandatoryEl('#fee-create-school-day-type-wrap');
+        const select = mandatoryEl('#fee-create-school-day-type');
+        if (!wrap || !select) return;
+        const show = isNurseryLevel(el('#fee-create-level').value);
+        wrap.classList.toggle('hidden', !show);
+        select.required = show;
+        if (!show) select.value = '';
+    }
 
     function isSeniorSecondaryLevel(levelId) {
         return Number(levelId) === SENIOR_SECONDARY_LEVEL_ID;
@@ -516,6 +546,11 @@
             }
             if (!startClass) { showCreateError('Select a start class for this mandatory fee.'); return; }
             payload = { ...common, academicYearId: Number(year), levelId: Number(level), startClassId: Number(startClass), endClassId: el('#fee-create-end-class').value ? Number(el('#fee-create-end-class').value) : null };
+            const schoolDayType = isNurseryLevel(level) ? mandatoryEl('#fee-create-school-day-type').value : null;
+            if (isNurseryLevel(level) && !['HALF_DAY', 'FULL_DAY'].includes(schoolDayType)) {
+                showCreateError('Select Half Day or Full Day for Nursery.'); return;
+            }
+            payload.schoolDayType = schoolDayType;
             if (applicabilityType) {
                 payload.applicabilityType = applicabilityType;
                 payload.applicableCombinationIds = applicabilityType === 'SELECTED' ? [...state.selectedCombinationIds].map(Number) : [];
@@ -525,22 +560,57 @@
             payload = common;
             endpoint = state.editingRecord ? `${API.independent}/${encodeURIComponent(state.editingRecord.id)}` : API.independent;
         }
-        const button = el('#fee-create-save');
-        state.saving = true; button.disabled = true; button.textContent = 'Saving...';
+
+        // Select the save button belonging to the active form. The previous
+        // implementation always targeted the Mandatory button and only changed
+        // its text, so no animated progress indicator was displayed.
+        const button = el(source === 'MANDATORY' ? '#fee-create-save' : '#fee-optional-save');
+        if (!button) {
+            showCreateError('The fee save button is unavailable. Refresh the page and try again.');
+            return;
+        }
         const wasEditing = Boolean(state.editingRecord);
+        const idleLabel = wasEditing
+            ? '<i class="bi bi-check-circle"></i> Save Changes'
+            : (source === 'MANDATORY'
+                ? '<i class="bi bi-check-circle"></i> Save Fee'
+                : '<i class="bi bi-check-circle"></i> Save Optional Fee');
+        let loaderToken;
+        let loaderStarted = false;
+
+        state.saving = true;
+        button.disabled = true;
+        button.innerHTML = '<span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>Saving...';
+
         try {
+            // API calls in this module are silent; use the existing ERP loader
+            // while the server creates/updates the fee and the table reloads.
+            if (typeof window.showLoader === 'function') {
+                loaderToken = window.showLoader(wasEditing ? 'Updating fee structure...' : 'Creating fee structure...');
+                loaderStarted = true;
+            }
+
             if (wasEditing) await apiPut(endpoint, payload);
             else await apiPost(endpoint, payload);
+
             state.editingRecord = null;
             state.selectedRecord = null;
             closeCreateForm();
             state.page = 0;
             await loadTable();
-            notifySuccess(wasEditing ? 'Fee updated successfully.' : (source === 'MANDATORY' ? 'Mandatory fee created successfully.' : 'Optional fee created successfully.'));
+            notifySuccess(wasEditing
+                ? 'Fee updated successfully.'
+                : (source === 'MANDATORY' ? 'Mandatory fee created successfully.' : 'Optional fee created successfully.'));
         } catch (error) {
             showCreateError(error?.message || 'Fee could not be saved.');
         } finally {
-            state.saving = false; button.disabled = false; button.innerHTML = state.editingRecord ? '<i class="bi bi-check-circle"></i> Save Changes' : (source === 'MANDATORY' ? '<i class="bi bi-check-circle"></i> Save Fee' : '<i class="bi bi-check-circle"></i> Save Optional Fee');
+            state.saving = false;
+            button.disabled = false;
+            button.innerHTML = idleLabel;
+            if (loaderStarted && typeof window.hideLoader === 'function') {
+                if (loaderToken !== undefined && loaderToken !== null) window.hideLoader(loaderToken);
+                else window.hideLoader();
+            }
         }
     }
 
@@ -576,8 +646,11 @@
             if (requestId !== state.requestId) return;
             const payload = unwrapObject(response);
             const rows = asList(Array.isArray(payload) ? payload : (payload.items || payload.content || payload.records));
+            // Column availability is authoritative from the backend list response.
+            // Do not infer active Nursery / Senior Secondary availability from reference data.
             state.hasSeniorSecondaryLevel = payload.hasSeniorSecondaryLevel === true;
-            updateApplicabilityColumnVisibility();
+            state.hasNurseryLevel = payload.hasNurseryLevel === true;
+            updateConditionalColumnVisibility();
             state.totalElements = numberOr(payload.totalElements ?? payload.totalCount, rows.length);
             state.totalPages = numberOr(payload.totalPages, state.totalElements ? Math.ceil(state.totalElements / state.size) : 0);
             renderRows(rows); updatePagination();
@@ -633,6 +706,12 @@
             const id = button.dataset.id;
             const action = button.dataset.action;
             const source = button.dataset.source;
+            if (action === 'view-combinations') {
+                let combinations = [];
+                try { combinations = JSON.parse(button.dataset.combinations || '[]'); } catch (error) { console.warn('Unable to read saved combinations.', error); }
+                openViewCombinationsModal(combinations, button.dataset.feeName || '—', button.dataset.levelName || 'Senior Secondary (A’ Level)');
+                return;
+            }
             if (!id || !action) return;
             if (action === 'publish' && !await confirmAction({
                 title: 'Publish Fee Structure',
@@ -745,6 +824,9 @@
         if (isMandatory) {
             fields[`${prefix}year`] = record.academicYearName || record.academicYearCode;
             fields[`${prefix}level`] = record.levelName;
+            fields[`${prefix}school-day-type`] = record.schoolDayType === 'HALF_DAY' ? 'Half Day' : record.schoolDayType === 'FULL_DAY' ? 'Full Day' : '—';
+            el('#fee-mandatory-view-school-day-type-wrap')?.classList.toggle('hidden', !record.schoolDayType);
+            renderMandatoryViewApplicability(record);
             fields[`${prefix}start-class`] = record.startClassName;
             fields[`${prefix}end-class`] = record.endClassName || record.startClassName;
             fields[`${prefix}version`] = record.versionNo;
@@ -776,6 +858,98 @@
         el('#fee-structures-create-mandatory').classList.add('hidden');
         el('#fee-structures-create-optional').classList.add('hidden');
         el('#fee-structures-refresh').classList.add('hidden');
+    }
+
+    function getCombinationLabel(item) {
+        const code = String(item?.combinationCode ?? item?.code ?? '').trim();
+        const name = String(item?.combinationName ?? item?.name ?? '').trim();
+        return [code, name].filter(Boolean).join(' — ') || 'Combination';
+    }
+
+    function renderMandatoryViewApplicability(record) {
+        const wrap = el('#fee-mandatory-view-applicability-wrap');
+        const target = el('#fee-mandatory-view-applicability');
+        if (!wrap || !target) return;
+        target.replaceChildren();
+        const isSeniorSecondary = Number(record.levelId) === SENIOR_SECONDARY_LEVEL_ID;
+        const type = String(record.applicabilityType || '').toUpperCase();
+        const show = isSeniorSecondary && ['ALL', 'SELECTED'].includes(type);
+        wrap.classList.toggle('hidden', !show);
+        if (!show) return;
+        if (type === 'ALL') {
+            const badge = document.createElement('span');
+            badge.className = 'fee-view-combination-badge fee-view-combination-badge-all';
+            badge.textContent = 'All Combinations';
+            target.appendChild(badge);
+            return;
+        }
+        const combinations = asList(record.applicableCombinations);
+        const chipList = document.createElement('div');
+        chipList.className = 'fee-view-combination-chip-list';
+        combinations.forEach(item => {
+            const chip = document.createElement('span');
+            chip.className = 'fee-view-combination-chip';
+            chip.textContent = getCombinationLabel(item);
+            chipList.appendChild(chip);
+        });
+        if (combinations.length) target.appendChild(chipList);
+        else appendBadge(target, 'No combinations returned', 'bg-secondary');
+    }
+
+    function appendBadge(parent, label, className) {
+        const badge = document.createElement('span');
+        badge.className = `badge ${className}`;
+        badge.textContent = label;
+        parent.appendChild(badge);
+    }
+
+    function openViewCombinationsModal(combinations, feeName, levelName) {
+        state.viewCombinationItems = asList(combinations);
+        el('#fee-view-combination-fee-name').textContent = feeName || '—';
+        el('#fee-view-combination-level').textContent = levelName || 'Senior Secondary (A’ Level)';
+        el('#fee-view-combination-search').value = '';
+        renderViewCombinations();
+        const overlay = el('#fee-view-combinations-overlay');
+        state.viewCombinationsPreviousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        overlay.classList.add('is-visible');
+        overlay.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        window.requestAnimationFrame(() => el('#fee-view-combinations-dialog').focus());
+    }
+
+    function renderViewCombinations() {
+        const items = state.viewCombinationItems || [];
+        const query = String(el('#fee-view-combination-search').value || '').trim().toLowerCase();
+        const filtered = items.filter(item => getCombinationLabel(item).toLowerCase().includes(query));
+        const list = el('#fee-view-combination-list');
+        list.replaceChildren();
+        el('#fee-view-combination-count').textContent = `Total: ${items.length} Combinations`; 
+        if (!filtered.length) {
+            const empty = document.createElement('p');
+            empty.className = 'text-muted mb-0';
+            empty.textContent = items.length ? 'No combinations match your search.' : 'No selected combinations are available.';
+            list.appendChild(empty);
+            return;
+        }
+        filtered.forEach(item => {
+            const badge = document.createElement('span');
+            badge.className = 'fee-applicable-combination-chip';
+            badge.setAttribute('role', 'listitem');
+            badge.textContent = getCombinationLabel(item);
+            list.appendChild(badge);
+        });
+    }
+
+    function closeViewCombinationsModal() {
+        const overlay = el('#fee-view-combinations-overlay');
+        if (!overlay.classList.contains('is-visible')) return;
+        overlay.classList.remove('is-visible');
+        overlay.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-open');
+        el('#fee-view-combination-search').value = '';
+        const focusTarget = state.viewCombinationsPreviousFocus;
+        state.viewCombinationsPreviousFocus = null;
+        window.setTimeout(() => { if (focusTarget?.isConnected) focusTarget.focus(); }, 180);
     }
 
     async function runMandatoryWorkflowAction(action) {
@@ -896,6 +1070,8 @@
         if (source === 'MANDATORY') {
             el('#fee-create-year').value = String(record.academicYearId ?? '');
             el('#fee-create-level').value = String(record.levelId ?? '');
+            syncSchoolDayTypeVisibility();
+            mandatoryEl('#fee-create-school-day-type').value = record.schoolDayType || '';
             if (isSeniorSecondaryLevel(record.levelId)) {
                 mandatoryEl('#fee-create-applicability-wrap').classList.remove('hidden');
                 mandatoryEl('#fee-create-applicability').value = record.applicabilityType || '';
@@ -933,9 +1109,23 @@
     }
 
     async function refreshAll() {
-        if (state.loading) return;
+        if (!state || state.loading || state.refreshing) return;
+        state.refreshing = true;
+        let loaderToken;
+        let loaderStarted = false;
+        const refreshButton = el('#fee-structures-refresh');
+        if (refreshButton) refreshButton.disabled = true;
         try {
-            const [years, reference] = await Promise.all([apiGet(API.years, { silent: true }), apiGet(API.referenceData, { silent: true })]);
+            // Refresh requests use silent API calls, so explicitly use the
+            // existing ERP global loader rather than adding a table spinner.
+            if (typeof window.showLoader === 'function') {
+                loaderToken = window.showLoader('Refreshing fee structures...');
+                loaderStarted = true;
+            }
+            const [years, reference] = await Promise.all([
+                apiGet(API.years, { silent: true }),
+                apiGet(API.referenceData, { silent: true })
+            ]);
             state.years = asList(years);
             const ref = unwrapObject(reference);
             state.levels = asList(ref.levels || ref.levelOptions || ref.availableLevels);
@@ -943,13 +1133,20 @@
             fillSelect('#fee-structures-filter-level', state.levels, 'All Levels', ['levelId', 'id'], ['levelName', 'name', 'levelCode']);
             fillSelect(root.querySelector('#fee-create-year'), state.years, 'Select Academic Year', ['academicYearId', 'id'], ['academicYearName', 'yearName', 'name', 'academicYearCode']);
             fillSelect(root.querySelector('#fee-create-level'), state.levels, 'Select Level', ['levelId', 'id'], ['levelName', 'name', 'levelCode']);
-            await loadFilterClasses(); await loadTable();
-        } catch (error) { notifyError(error?.message || 'Unable to refresh fee data.'); }
-    }
-
-    function updateApplicabilityColumnVisibility() {
-        const heading = el('#fee-structures-applicability-heading');
-        if (heading) heading.hidden = !state.hasSeniorSecondaryLevel;
+            syncSchoolDayTypeVisibility();
+            await loadFilterClasses();
+            await loadTable();
+        } catch (error) {
+            console.error('Fee Structures refresh failed.', error);
+            notifyError(error?.message || 'Unable to refresh fee data.');
+        } finally {
+            state.refreshing = false;
+            if (loaderStarted && typeof window.hideLoader === 'function') {
+                if (loaderToken !== undefined && loaderToken !== null) window.hideLoader(loaderToken);
+                else window.hideLoader();
+            }
+            if (refreshButton) refreshButton.disabled = Boolean(state.loading);
+        }
     }
 
     function renderRows(rows) {
@@ -975,9 +1172,12 @@
             appendCell(row, record.feeCode);
             const isOptional = source === 'OPTIONAL';
             appendCell(row, isOptional ? 'Branch-wide' : (record.academicYearName || record.academicYearCode));
-            appendCell(row, isOptional ? null : record.levelName);
+            appendCell(row, isOptional ? null : (record.levelName || record.academicLevelName || record.levelCode));
             if (state.hasSeniorSecondaryLevel) {
-                appendCell(row, isOptional ? null : applicabilityDisplay(record));
+                appendApplicabilityCell(row, isOptional ? null : record);
+            }
+            if (state.hasNurseryLevel) {
+                appendCell(row, isOptional || !record.schoolDayType ? null : (record.schoolDayType === 'HALF_DAY' ? 'Half Day' : record.schoolDayType === 'FULL_DAY' ? 'Full Day' : record.schoolDayType));
             }
             const startClassLabel = record.startClassCode || record.startClassName;
             const endClassLabel = record.endClassCode || record.endClassName;
@@ -1012,16 +1212,53 @@
         body.appendChild(fragment);
     }
 
-    function applicabilityDisplay(record) {
-        if (!record.applicabilityType) return '—';
+    function updateConditionalColumnVisibility() {
+        // Visibility flags are supplied by the backend based on this school's active levels.
+        const applicabilityHeading = el('#fee-structures-applicability-heading');
+        const schoolDayHeading = el('#fee-structures-school-day-heading');
+        if (applicabilityHeading) applicabilityHeading.hidden = !state.hasSeniorSecondaryLevel;
+        if (schoolDayHeading) schoolDayHeading.hidden = !state.hasNurseryLevel;
+    }
+
+    function appendApplicabilityCell(row, record) {
+        const cell = document.createElement('td');
+        if (!record || Number(record.levelId) !== SENIOR_SECONDARY_LEVEL_ID) {
+            cell.textContent = '—';
+            row.appendChild(cell);
+            return;
+        }
         const type = String(record.applicabilityType || '').toUpperCase();
-        if (type === 'ALL') return 'All Combinations';
-        if (type !== 'SELECTED') return '—';
-        const combinations = asList(record.applicableCombinations);
-        const codes = combinations.map(item => String(
-            item.combinationCode ?? item.code ?? item.combinationName ?? item.name ?? ''
-        ).trim()).filter(Boolean);
-        return codes.length ? codes.join(', ') : 'Selected Combinations';
+        if (type === 'ALL') {
+            const badge = document.createElement('span');
+            badge.className = 'fee-applicable-all-badge';
+            badge.textContent = 'All Combinations';
+            cell.appendChild(badge);
+        } else if (type === 'SELECTED') {
+            const combinations = asList(record.applicableCombinations);
+            const count = combinations.length;
+            if (!count) {
+                const badge = document.createElement('span');
+                badge.className = 'fee-applicable-all-badge';
+                badge.textContent = 'Selected (0)';
+                cell.appendChild(badge);
+            } else {
+                const view = document.createElement('button');
+                view.type = 'button';
+                view.className = 'fee-applicable-combinations-trigger';
+                view.dataset.action = 'view-combinations';
+                view.dataset.id = String(record.feeStructureId ?? record.id ?? '');
+                view.dataset.source = 'MANDATORY';
+                view.dataset.combinations = JSON.stringify(combinations);
+                view.dataset.feeName = String(record.feeName || record.name || '—');
+                view.dataset.levelName = String(record.levelName || record.academicLevelName || 'Senior Secondary (A’ Level)');
+                view.textContent = `${count} Combinations · View`;
+                view.setAttribute('aria-label', `View ${count} selected combinations`);
+                cell.appendChild(view);
+            }
+        } else {
+            cell.textContent = '—';
+        }
+        row.appendChild(cell);
     }
 
     function actionButton(action, id, source, tooltip, className, iconClass) {
@@ -1050,8 +1287,11 @@
         el('#fee-structures-prev').disabled = state.loading || state.page <= 0;
         el('#fee-structures-next').disabled = state.loading || state.page + 1 >= state.totalPages;
     }
-    function setTableBusy(busy) { ['#fee-structures-refresh', '#fee-structures-apply-filters', '#fee-structures-reset-filters', '#fee-structures-page-size'].forEach(selector => { el(selector).disabled = busy; }); updatePagination(); }
-    function renderMessage(message) { const body = el('#fee-structures-table-body'); body.replaceChildren(); const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = state?.hasSeniorSecondaryLevel ? 12 : 11; cell.className = 'text-center py-4 text-muted'; cell.textContent = message; row.appendChild(cell); body.appendChild(row); }
+    function setTableBusy(busy) {
+        ['#fee-structures-refresh', '#fee-structures-apply-filters', '#fee-structures-reset-filters', '#fee-structures-page-size'].forEach(selector => { el(selector).disabled = busy; });
+        updatePagination();
+    }
+    function renderMessage(message) { const body = el('#fee-structures-table-body'); body.replaceChildren(); const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 11 + (state?.hasSeniorSecondaryLevel ? 1 : 0) + (state?.hasNurseryLevel ? 1 : 0); cell.className = 'text-center py-4 text-muted'; cell.textContent = message; row.appendChild(cell); body.appendChild(row); }
     function fillSelect(selectorOrSelect, records, placeholder, idKeys, labelKeys) { const select = typeof selectorOrSelect === 'string' ? el(selectorOrSelect) : selectorOrSelect; const previous = select.value; select.replaceChildren(makeOption('', placeholder)); records.forEach(record => { const id = getValue(record, idKeys); if (id != null && id !== '') select.appendChild(makeOption(String(id), String(getValue(record, labelKeys) ?? id))); }); if ([...select.options].some(option => option.value === previous)) select.value = previous; select.disabled = false; }
     function setSelectLabel(selectorOrSelect, label, disabled) {
         const select = typeof selectorOrSelect === 'string' ? el(selectorOrSelect) : selectorOrSelect;

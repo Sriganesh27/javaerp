@@ -17,4 +17,5 @@ public record FeeStructureUpdateRequest(
  @NotNull ChargingFrequency chargingFrequency,
  @Size(max=500) String remarks,
  @Size(max=10) String applicabilityType,
- @Size(max=100) List<@NotNull @Positive Long> applicableCombinationIds) {}
+ @Size(max=100) List<@NotNull @Positive Long> applicableCombinationIds,
+ @Size(max=20) String schoolDayType) {}

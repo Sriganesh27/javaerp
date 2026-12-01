@@ -6,4 +6,5 @@ public record FeeStructureResponse(Long feeStructureId,Integer branchId,Long aca
  Integer levelId,String levelName,Integer startClassId,String startClassName,Integer endClassId,String endClassName,
  String feeName,String feeType,String feeCode,BigDecimal amount,ChargingFrequency chargingFrequency,Integer versionNo,StructureStatus structureStatus,
  Boolean active,LocalDateTime publishedAt,String remarks,Long rowVersion,LocalDateTime createdAt,LocalDateTime updatedAt,
- String applicabilityType,List<FeeStructureCombinationResponse> applicableCombinations) {}
+ String applicabilityType,List<FeeStructureCombinationResponse> applicableCombinations,
+ String schoolDayType) {}

@@ -82,6 +82,9 @@ public class ErpFeeStructure implements Serializable {
 
  public enum ApplicabilityType { ALL, SELECTED }
 
+ @Column(name="school_day_type", length=20)
+ private String schoolDayType;
+
  @OneToMany(mappedBy = "feeStructure", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
  private List<ErpFeeStructureCombination> combinationMappings = new ArrayList<>();
 

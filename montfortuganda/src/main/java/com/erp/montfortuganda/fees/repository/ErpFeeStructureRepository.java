@@ -39,8 +39,8 @@ public interface ErpFeeStructureRepository extends JpaRepository<ErpFeeStructure
  @Lock(LockModeType.PESSIMISTIC_WRITE)
  @Query("select s from ErpFeeStructure s where s.feeStructureId=:id and s.branch.branchId=:branchId")
  Optional<ErpFeeStructure> findForUpdate(@Param("id") Long id,@Param("branchId") Integer branchId);
- boolean existsByBranch_BranchIdAndAcademicYear_AcademicYearIdAndLevel_LevelIdAndStartClass_ClassIdAndFeeNameIgnoreCaseAndFeeTypeIgnoreCaseAndActiveTrue(
- Integer branchId,Long yearId,Integer levelId,Integer startClassId,String feeName,String feeType);
- @Query("select coalesce(max(s.versionNo),0) from ErpFeeStructure s where s.branch.branchId=:branchId and s.academicYear.academicYearId=:yearId and s.level.levelId=:levelId and s.startClass.classId=:startClassId and s.feeName=:feeName and s.feeType=:feeType")
- Integer maxVersion(@Param("branchId") Integer branchId,@Param("yearId") Long yearId,@Param("levelId") Integer levelId,@Param("startClassId") Integer startClassId,@Param("feeName") String feeName,@Param("feeType") String feeType);
+ @Query("select (count(s) > 0) from ErpFeeStructure s where s.branch.branchId=:branchId and s.academicYear.academicYearId=:yearId and s.level.levelId=:levelId and s.startClass.classId=:startClassId and lower(s.feeName)=lower(:feeName) and lower(s.feeType)=lower(:feeType) and s.active=true and ((:schoolDayType is null and s.schoolDayType is null) or s.schoolDayType=:schoolDayType)")
+ boolean existsActiveFeeForDayType(@Param("branchId") Integer branchId,@Param("yearId") Long yearId,@Param("levelId") Integer levelId,@Param("startClassId") Integer startClassId,@Param("feeName") String feeName,@Param("feeType") String feeType,@Param("schoolDayType") String schoolDayType);
+ @Query("select coalesce(max(s.versionNo),0) from ErpFeeStructure s where s.branch.branchId=:branchId and s.academicYear.academicYearId=:yearId and s.level.levelId=:levelId and s.startClass.classId=:startClassId and s.feeName=:feeName and s.feeType=:feeType and ((:schoolDayType is null and s.schoolDayType is null) or s.schoolDayType=:schoolDayType)")
+ Integer maxVersionForDayType(@Param("branchId") Integer branchId,@Param("yearId") Long yearId,@Param("levelId") Integer levelId,@Param("startClassId") Integer startClassId,@Param("feeName") String feeName,@Param("feeType") String feeType,@Param("schoolDayType") String schoolDayType);
 }

@@ -34,6 +34,7 @@ public record CombinedFeeListItemResponse(
         LocalDateTime createdAt,
         LocalDateTime updatedAt,
         String applicabilityType,
-        java.util.List<FeeStructureCombinationResponse> applicableCombinations
+        java.util.List<FeeStructureCombinationResponse> applicableCombinations,
+        String schoolDayType
 ) {
 }

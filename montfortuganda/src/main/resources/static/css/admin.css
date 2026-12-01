@@ -13854,3 +13854,87 @@ body.erp-modal-open{
 #ba-fee-structures-view .fee-create-applicability-wrap.is-all {
     grid-template-columns: minmax(0, 1fr);
 }
+
+
+/* Compact Senior Secondary Applicable Combinations display */
+#ba-fee-structures-view .fee-applicable-combinations-trigger,
+#ba-fee-structures-view .fee-applicable-all-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .3rem;
+    max-width: 100%;
+    padding: .38rem .65rem;
+    border: 1px solid #d7e4f5;
+    border-radius: .45rem;
+    background: #f2f7ff;
+    color: #174b91;
+    font-size: .82rem;
+    font-weight: 600;
+    line-height: 1.25;
+    white-space: nowrap;
+}
+#ba-fee-structures-view .fee-applicable-combinations-trigger { cursor: pointer; }
+#ba-fee-structures-view .fee-applicable-combinations-trigger:hover { background: #e6f0ff; border-color: #a9c7ef; }
+#ba-fee-structures-view .fee-view-applicability-value { min-height: 42px; height: auto; padding-block: .7rem; white-space: normal; }
+#ba-fee-structures-view .fee-applicable-combinations-overlay {
+    position: fixed; inset: 0; z-index: 1085; display: none; align-items: center; justify-content: center;
+    padding: 1rem; background: rgba(10, 22, 43, .48);
+}
+#ba-fee-structures-view .fee-applicable-combinations-overlay.is-visible { display: flex; }
+#ba-fee-structures-view .fee-applicable-combinations-dialog {
+    width: min(720px, 100%); max-height: min(82vh, 760px); overflow: hidden; display: flex; flex-direction: column;
+    border: 1px solid #dce3ed; border-radius: .8rem; background: #fff; box-shadow: 0 22px 65px rgba(12, 28, 54, .28);
+}
+#ba-fee-structures-view .fee-applicable-combinations-header {
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .9rem 1.2rem;
+    color: #fff; background: #101d38;
+}
+#ba-fee-structures-view .fee-applicable-combinations-header h3 { margin: 0; font-size: 1.05rem; font-weight: 650; }
+#ba-fee-structures-view .fee-applicable-combinations-close { border: 0; background: transparent; color: #fff; font-size: 1rem; }
+#ba-fee-structures-view .fee-applicable-combinations-body { overflow: auto; padding: 1.2rem; }
+#ba-fee-structures-view .fee-applicable-combinations-meta { display: grid; grid-template-columns: 1fr 1fr auto; gap: .7rem 1rem; align-items: center; margin-bottom: 1rem; }
+#ba-fee-structures-view .fee-applicable-combinations-meta div { display: flex; flex-direction: column; gap: .15rem; min-width: 0; }
+#ba-fee-structures-view .fee-applicable-combinations-meta span { color: #64748b; font-size: .75rem; }
+#ba-fee-structures-view .fee-applicable-combinations-meta strong { overflow-wrap: anywhere; font-size: .86rem; }
+#ba-fee-structures-view .fee-applicable-combinations-total { padding: .45rem .65rem; border-radius: .45rem; color: #1556a6; background: #e8f2ff; font-size: .8rem !important; white-space: nowrap; }
+#ba-fee-structures-view .fee-applicable-combinations-list { display: flex; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
+#ba-fee-structures-view .fee-applicable-combination-chip { display: inline-flex; padding: .55rem .8rem; border: 1px solid #d8e0eb; border-radius: .45rem; background: #fff; color: #243247; font-size: .83rem; font-weight: 550; }
+#ba-fee-structures-view .fee-applicable-combinations-footer { display: flex; justify-content: flex-end; padding: .8rem 1.2rem; border-top: 1px solid #edf0f4; }
+@media (max-width: 600px) {
+    #ba-fee-structures-view .fee-applicable-combinations-meta { grid-template-columns: 1fr 1fr; }
+    #ba-fee-structures-view .fee-applicable-combinations-total { grid-column: 1 / -1; justify-self: start; }
+}
+
+
+/* Highlight selected combinations in Mandatory Fee details */
+#ba-fee-structures-view .fee-view-applicability-value {
+    min-height: 42px;
+    height: auto;
+    padding: .65rem .75rem;
+    white-space: normal;
+}
+#ba-fee-structures-view .fee-view-combination-chip-list {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .45rem;
+}
+#ba-fee-structures-view .fee-view-combination-chip,
+#ba-fee-structures-view .fee-view-combination-badge {
+    display: inline-flex;
+    align-items: center;
+    max-width: 100%;
+    padding: .35rem .65rem;
+    border: 1px solid #cfe0f7;
+    border-radius: 999px;
+    background: #edf5ff;
+    color: #174b91;
+    font-size: .82rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+}
+#ba-fee-structures-view .fee-view-combination-badge-all {
+    background: #e8f2ff;
+}
