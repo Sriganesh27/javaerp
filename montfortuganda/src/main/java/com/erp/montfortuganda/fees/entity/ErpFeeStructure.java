@@ -14,6 +14,8 @@ import java.io.Serial;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Getter @Setter @NoArgsConstructor
 @Entity @DynamicUpdate
@@ -73,6 +75,15 @@ public class ErpFeeStructure implements Serializable {
 
  @NotNull @Enumerated(EnumType.STRING) @Column(name="structure_status", nullable=false, length=20)
  private StructureStatus structureStatus=StructureStatus.DRAFT;
+
+ @Enumerated(EnumType.STRING)
+ @Column(name="applicability_type", length=10)
+ private ApplicabilityType applicabilityType;
+
+ public enum ApplicabilityType { ALL, SELECTED }
+
+ @OneToMany(mappedBy = "feeStructure", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+ private List<ErpFeeStructureCombination> combinationMappings = new ArrayList<>();
 
  @Column(name="active", nullable=false) private Boolean active=true;
  @Column(name="published_at") private LocalDateTime publishedAt;

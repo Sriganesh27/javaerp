@@ -32,6 +32,8 @@ public record CombinedFeeListItemResponse(
         LocalDateTime publishedAt,
         String remarks,
         LocalDateTime createdAt,
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+        String applicabilityType,
+        java.util.List<FeeStructureCombinationResponse> applicableCombinations
 ) {
 }

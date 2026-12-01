@@ -155,6 +155,15 @@ public class ErpALevelCombinationService {
                 "Combination name"
         );
 
+        // Inactive combinations support name-only edits. Their code and
+        // subject structure remain unchanged until the combination is
+        // reactivated, when the normal update validation applies again.
+        if (Boolean.FALSE.equals(combination.getActive())) {
+            combination.setCombinationName(name);
+            combination.setUpdatedBy(asLong(context.userId()));
+            return combinationRepository.saveAndFlush(combination);
+        }
+
         if (code != null && combinationRepository
                 .existsByBranch_BranchIdAndCombinationCodeIgnoreCaseAndCombinationIdNot(
                         context.branchId(),

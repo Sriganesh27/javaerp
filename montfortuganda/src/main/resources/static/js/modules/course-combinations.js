@@ -129,6 +129,7 @@
             size: Number(el.pageSize.value) || 10,
 
             viewingRecord: null,
+            editingInactive: false,
             busy: false,
             loadFailed: false,
             requestId: 0,
@@ -218,7 +219,7 @@
 
             el.filterForm.addEventListener('submit', event => {
                 event.preventDefault();
-                if (state.filterBusy) return;
+                if (state.busy || state.filterBusy) return;
 
                 // Commit the text only when the Search button/form is submitted.
                 state.appliedSearch = el.search.value.trim().toLocaleLowerCase();
@@ -227,7 +228,7 @@
             });
 
             el.reset.addEventListener('click', () => {
-                if (state.filterBusy) return;
+                if (state.busy || state.filterBusy) return;
 
                 el.statusFilter.value = '';
                 el.search.value = '';
@@ -239,20 +240,20 @@
             });
 
             el.statusFilter.addEventListener('change', () => {
-                if (state.filterBusy) return;
+                if (state.busy || state.filterBusy) return;
                 state.page = 0;
                 void applyFilters();
             });
 
             el.subsidiaryFilter?.addEventListener('change', () => {
-                if (state.filterBusy) return;
+                if (state.busy || state.filterBusy) return;
                 state.page = 0;
                 void applyFilters();
             });
 
             el.pageSize.addEventListener('change', () => {
 
-                if (state.filterBusy) return;
+                if (state.busy || state.filterBusy) return;
                 state.size = Number(el.pageSize.value) || 10;
                 state.page = 0;
 
@@ -261,7 +262,7 @@
 
             el.prev.addEventListener('click', () => {
 
-                if (!state.filterBusy && state.page > 0) {
+                if (!state.busy && !state.filterBusy && state.page > 0) {
                     state.page--;
                     renderTable();
                 }
@@ -269,7 +270,7 @@
 
             el.next.addEventListener('click', () => {
 
-                if (!state.filterBusy && state.page + 1 < pageCount()) {
+                if (!state.busy && !state.filterBusy && state.page + 1 < pageCount()) {
                     state.page++;
                     renderTable();
                 }
@@ -350,6 +351,12 @@
 
             el.body.addEventListener('keydown', event => {
 
+                // The switch is an independent keyboard control; its Enter/Space
+                // interaction must never activate the containing table row.
+                if (event.target.closest('.course-combinations-status-toggle')) {
+                    return;
+                }
+
                 const row = event.target.closest(
                     'tr[data-combination-id]'
                 );
@@ -422,10 +429,16 @@
                 String(item.status || '').toUpperCase() !== 'INACTIVE'
             );
 
-            state.principalSubjects = state.subjects.filter(
-                subject =>
+            const allowedPrincipalTypes = new Set([
+                'CORE',
+                'ELECTIVE',
+                'OPTIONAL'
+            ]);
+
+            state.principalSubjects = state.subjects.filter(subject =>
+                allowedPrincipalTypes.has(
                     String(subject.subjectType || '').toUpperCase()
-                    !== 'SUBSIDIARY'
+                )
             );
 
             state.subsidiarySubjects = state.subjects.filter(
@@ -480,7 +493,10 @@
                 state.loadFailed = false;
                 state.page = 0;
 
-                applyFilters();
+                // Wait for filtering and rendering to finish. This is also
+                // required after Save, while the save operation still holds
+                // the busy lock.
+                await applyFilters({ force: true });
 
             } catch (error) {
 
@@ -549,9 +565,12 @@
         // FILTERS
         // ================================================
 
-        async function applyFilters() {
+        async function applyFilters(options = {}) {
 
-            if (state.filterBusy) return;
+            // A successful save must be able to refresh the table before the
+            // save operation releases its busy lock. Ordinary user filter
+            // actions remain blocked while another operation is in progress.
+            if (state.filterBusy || (state.busy && options.force !== true)) return;
 
             const status = el.statusFilter.value;
             const search = state.appliedSearch;
@@ -597,14 +616,7 @@
 
         function setFilterBusy(busy) {
             state.filterBusy = Boolean(busy);
-            if (el.searchButton) el.searchButton.disabled = state.filterBusy;
-            if (el.reset) el.reset.disabled = state.filterBusy;
-            if (el.statusFilter) el.statusFilter.disabled = state.filterBusy;
-            if (el.subsidiaryFilter) el.subsidiaryFilter.disabled = state.filterBusy;
-            if (el.search) el.search.disabled = state.filterBusy;
-            if (el.pageSize) el.pageSize.disabled = state.filterBusy;
-            if (el.prev) el.prev.disabled = state.filterBusy || state.page <= 0;
-            if (el.next) el.next.disabled = state.filterBusy || state.page + 1 >= pageCount();
+            syncControlStates();
         }
 
         // ================================================
@@ -782,8 +794,9 @@
                     ? 'Activate'
                     : 'Deactivate';
 
-            el.detailEdit.disabled =
-                record.active === false;
+            // Inactive combinations remain editable for their name.
+            // Their code and subject structure are locked in the form.
+            el.detailEdit.disabled = state.busy;
 
             showView('details');
         }
@@ -797,6 +810,8 @@
             clearFormError();
 
             el.form.reset();
+
+            state.editingInactive = Boolean(record && record.active === false);
 
             el.recordId.value = record
                 ? String(record.combinationId)
@@ -826,6 +841,8 @@
                 principalValues,
                 subsidiaryValue
             );
+
+            syncControlStates();
         }
 
         function fillSubjectSelects(
@@ -1099,6 +1116,33 @@
                     { silent: true }
                 );
 
+                // The server has confirmed the status change. Update the
+                // existing in-memory record now so the switch reflects the
+                // saved state immediately, without waiting for a follow-up GET
+                // that could return a stale/cached list response.
+                const updatedRecord = state.records.find(item =>
+                    String(item.combinationId) === String(record.combinationId)
+                );
+
+                if (updatedRecord) {
+                    updatedRecord.active = activate;
+                }
+
+                // Keep the record used by the Details view in sync as well.
+                if (
+                    state.viewingRecord &&
+                    String(state.viewingRecord.combinationId) === String(record.combinationId)
+                ) {
+                    state.viewingRecord.active = activate;
+                }
+
+                // state.filtered contains references to state.records, so
+                // rendering it updates the switch while preserving filters,
+                // search, pagination and the current list data.
+                state.viewingRecord = null;
+                showView('table');
+                renderTable();
+
                 notifySuccess(
                     response?.message ||
                     (
@@ -1107,14 +1151,6 @@
                             : 'Course Combination deactivated successfully.'
                     )
                 );
-
-                state.viewingRecord = null;
-
-                showView('table');
-
-                await loadCombinations({
-                    inline: false
-                });
 
             } catch (error) {
 
@@ -1147,25 +1183,14 @@
         function setBusy(busy) {
 
             el.add.disabled = busy;
-
             el.refresh.disabled = busy;
 
-            el.statusFilter.disabled = busy;
-            el.search.disabled = busy;
-
-            if (el.subsidiaryFilter) {
-                el.subsidiaryFilter.disabled = busy;
-            }
-
             el.save.disabled = busy;
-
             el.cancel.disabled = busy;
             el.formBack.disabled = busy;
-
-            el.detailEdit.disabled =
-                busy || state.viewingRecord?.active === false;
-
             el.detailStatusBtn.disabled = busy;
+
+            el.detailEdit.disabled = busy;
 
             el.body.querySelectorAll(
                 '.course-combinations-status-toggle'
@@ -1173,19 +1198,39 @@
                 toggle.disabled = busy;
             });
 
-            [
-                ...el.principal,
-                el.subsidiary,
-                el.code,
-                el.name
-            ].forEach(control => {
-                control.disabled = busy;
-            });
+            el.name.disabled = busy;
+
+            syncControlStates();
 
             root.setAttribute(
                 'aria-busy',
                 String(busy)
             );
+        }
+
+        function syncControlStates() {
+            const locked = state.busy || state.filterBusy;
+
+            if (el.searchButton) el.searchButton.disabled = locked;
+            if (el.reset) el.reset.disabled = locked;
+            if (el.statusFilter) el.statusFilter.disabled = locked;
+            if (el.subsidiaryFilter) el.subsidiaryFilter.disabled = locked;
+            if (el.search) el.search.disabled = locked;
+            if (el.pageSize) el.pageSize.disabled = locked;
+            if (el.prev) {
+                el.prev.disabled = locked || state.page <= 0 || !state.filtered.length;
+            }
+            if (el.next) {
+                el.next.disabled = locked || state.page + 1 >= pageCount() || !state.filtered.length;
+            }
+
+            const inactiveEditLock = state.editingInactive;
+            el.code.disabled = locked || inactiveEditLock;
+            el.principal.forEach(select => {
+                select.disabled = locked || inactiveEditLock;
+            });
+            el.subsidiary.disabled = locked || inactiveEditLock;
+            el.name.disabled = state.busy;
         }
 
         function showView(view) {

@@ -12,6 +12,7 @@ public record CombinedFeeListResponse(
         boolean first,
         boolean last,
         boolean hasNext,
-        boolean hasPrevious
+        boolean hasPrevious,
+        boolean hasSeniorSecondaryLevel
 ) {
 }

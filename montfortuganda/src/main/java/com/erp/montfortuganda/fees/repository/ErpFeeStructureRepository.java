@@ -7,12 +7,12 @@ import org.springframework.data.jpa.repository.*;
 import org.springframework.data.repository.query.Param;
 import java.util.*;
 public interface ErpFeeStructureRepository extends JpaRepository<ErpFeeStructure,Long> {
- @EntityGraph(attributePaths={"branch","academicYear","level","startClass","endClass"})
+ @EntityGraph(attributePaths={"branch","academicYear","level","startClass","endClass","combinationMappings","combinationMappings.combination"})
  List<ErpFeeStructure> findAllByBranch_BranchId(Integer branchId);
 
- @EntityGraph(attributePaths={"branch","academicYear","level","startClass","endClass"})
+ @EntityGraph(attributePaths={"branch","academicYear","level","startClass","endClass","combinationMappings","combinationMappings.combination"})
  Optional<ErpFeeStructure> findByFeeStructureIdAndBranch_BranchId(Long id,Integer branchId);
- @EntityGraph(attributePaths={"branch","academicYear","level","startClass","endClass"})
+ @EntityGraph(attributePaths={"branch","academicYear","level","startClass","endClass","combinationMappings","combinationMappings.combination"})
  @Query(value="""
  select s from ErpFeeStructure s where s.branch.branchId=:branchId
  and (:yearId is null or s.academicYear.academicYearId=:yearId)

@@ -52,7 +52,7 @@
         <div class="card">
             <div class="table-responsive">
                 <table class="data-table" id="fee-structures-table">
-                    <thead><tr><th>Source</th><th>Fee Name</th><th>Category</th><th>Fee Code</th><th>Academic Year</th><th>Level</th><th>Class Range</th><th>Frequency</th><th>Amount</th><th>Status</th><th>Active</th></tr></thead>
+                    <thead><tr><th>Source</th><th>Fee Name</th><th>Category</th><th>Fee Code</th><th>Academic Year</th><th>Level</th><th id="fee-structures-applicability-heading" hidden>Applicable Combinations</th><th>Class Range</th><th>Frequency</th><th>Amount</th><th>Status</th><th>Active</th></tr></thead>
                     <tbody id="fee-structures-table-body"><tr><td colspan="11" class="text-center py-4 text-muted">Loading fees...</td></tr></tbody>
                 </table>
             </div>
@@ -88,9 +88,30 @@
                     <div class="form-group ba-flex-1"><label for="fee-create-amount">Amount <span class="text-danger">*</span></label><input id="fee-create-amount" class="detail-input w-100" type="number" min="0" step="0.01" required placeholder="0.00"></div>
                     <div class="form-group ba-flex-1"><label for="fee-create-frequency">Charging Frequency <span class="text-danger">*</span></label><select id="fee-create-frequency" class="detail-input w-100" required><option value="">Select frequency</option><option value="PER_TERM">Per Term</option><option value="PER_ACADEMIC_YEAR">Per Academic Year</option><option value="ONE_TIME">One Time</option><option value="PER_ADMISSION">Per Admission</option><option value="AS_REQUIRED">As Required</option></select></div>
                 </div>
-                <div class="ba-flex-panel">
+                <div class="ba-flex-panel fee-create-academic-row">
                     <div class="form-group ba-flex-1"><label for="fee-create-year">Academic Year <span class="text-danger">*</span></label><select id="fee-create-year" class="detail-input w-100" required><option value="">Select Academic Year</option></select></div>
                     <div class="form-group ba-flex-1"><label for="fee-create-level">Level <span class="text-danger">*</span></label><select id="fee-create-level" class="detail-input w-100" required><option value="">Select Level</option></select></div>
+                </div>
+                <div id="fee-create-applicability-wrap" class="fee-create-applicability-wrap hidden" aria-live="polite">
+                    <div class="form-group fee-create-applicability-type">
+                        <label for="fee-create-applicability">Fee Applicability <span class="text-danger">*</span></label>
+                        <select id="fee-create-applicability" class="detail-input w-100">
+                            <option value="">Select Applicability</option>
+                            <option value="ALL">All Combinations</option>
+                            <option value="SELECTED">Selected Combinations</option>
+                        </select>
+                    </div>
+                    <div id="fee-create-combination-summary" class="fee-create-combination-summary hidden">
+                        <div class="fee-create-combination-summary-text">
+                            <strong id="fee-create-combination-count">0 combinations selected</strong>
+                            <span id="fee-create-combination-names"></span>
+                        </div>
+                        <button type="button" id="fee-create-choose-combinations" class="btn-secondary">
+                            <i class="bi bi-check2-square" aria-hidden="true"></i> Choose Combinations
+                        </button>
+                    </div>
+                </div>
+                <div class="ba-flex-panel fee-create-class-row">
                     <div class="form-group ba-flex-1"><label for="fee-create-start-class">Start Class <span class="text-danger">*</span></label><select id="fee-create-start-class" class="detail-input w-100" required disabled><option value="">Select Level First</option></select></div>
                     <div class="form-group ba-flex-1"><label for="fee-create-end-class">End Class</label><select id="fee-create-end-class" class="detail-input w-100" disabled><option value="">Same as Start Class</option></select></div>
                 </div>
@@ -146,6 +167,34 @@
         </div>
     </section>
 
+
+
+    <!-- Senior Secondary combination selector; uses the existing Branch Admin confirmation modal pattern. -->
+    <div id="fee-create-combinations-overlay" class="employee-confirm-overlay fee-combinations-overlay" aria-hidden="true">
+        <section id="fee-create-combinations-dialog" class="employee-confirm-dialog fee-combinations-dialog" role="dialog"
+                 aria-modal="true" aria-labelledby="fee-create-combinations-title" tabindex="-1">
+            <header class="employee-confirm-header">
+                <span class="employee-confirm-icon" aria-hidden="true"><i class="bi bi-diagram-3-fill"></i></span>
+                <h3 id="fee-create-combinations-title" class="employee-confirm-title">Select A-Level Combinations</h3>
+            </header>
+            <div class="employee-confirm-body fee-combinations-body">
+                <label for="fee-create-combination-search" class="fee-combinations-search-label">Search combinations</label>
+                <input type="search" id="fee-create-combination-search" class="detail-input w-100" maxlength="100" placeholder="Search by combination code or subject">
+                <div class="fee-combinations-list-header">
+                    <label class="fee-combination-check-all"><input type="checkbox" id="fee-create-combination-select-all"> <span>Select all visible</span></label>
+                    <span id="fee-create-combination-selected-count" class="text-muted">0 selected</span>
+                </div>
+                <div id="fee-create-combination-list" class="fee-combinations-list" role="group" aria-label="Available A-Level combinations">
+                    <p class="text-muted mb-0">Loading combinations...</p>
+                </div>
+                <div id="fee-create-combination-error" class="emp-validation-summary hidden mt-3" role="alert"><p id="fee-create-combination-error-text" class="mb-0"></p></div>
+            </div>
+            <footer class="employee-confirm-actions">
+                <button type="button" id="fee-create-combinations-cancel" class="btn-secondary">Cancel</button>
+                <button type="button" id="fee-create-combinations-apply" class="btn-primary"><i class="bi bi-check2"></i> Apply Selection</button>
+            </footer>
+        </section>
+    </div>
 
     <!-- Confirmation dialog: reuses the existing ERP admin confirmation design. -->
     <div id="fee-structures-confirm-overlay" class="employee-confirm-overlay" aria-hidden="true">

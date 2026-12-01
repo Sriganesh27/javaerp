@@ -8,6 +8,7 @@
         independent: '/branchadmin/fees/structures/independent-items',
         years: '/academic-years?active=true',
         referenceData: '/students/reference-data',
+        aLevelCombinations: '/branchadmin/fees/structures/a-level-combinations',
         classes: (yearId, levelId) => {
             const params = new URLSearchParams({ levelId: String(levelId) });
             if (yearId) params.set('academicYearId', String(yearId));
@@ -17,6 +18,7 @@
 
     let root;
     let state;
+    const SENIOR_SECONDARY_LEVEL_ID = 4;
     const FEE_TYPES = ['TUITION', 'REGISTRATION', 'ADMISSION', 'EXAMINATION', 'TRANSPORT', 'BOARDING', 'DEVELOPMENT', 'LIBRARY', 'SPORTS', 'UNIFORM', 'OTHER'];
 
     document.addEventListener('viewLoaded', event => {
@@ -33,7 +35,7 @@
         root = viewElement?.querySelector(ROOT_SELECTOR) || document.querySelector(ROOT_SELECTOR);
         if (!root || root.dataset.initialized === 'true' || root.dataset.initialized === 'initializing') return;
         root.dataset.initialized = 'initializing';
-        state = { source: 'MANDATORY', page: 0, size: Number(el('#fee-structures-page-size').value) || 10, totalPages: 0, totalElements: 0, requestId: 0, loading: false, saving: false, years: [], levels: [], selectedRecord: null, editingRecord: null, confirmationResolver: null, previousFocus: null, appliedFilters: { source: '', academicYearId: '', levelId: '', classId: '', status: '' } };
+        state = { source: 'MANDATORY', combinationOptions: [], combinationOptionsLoaded: false, selectedCombinationIds: [], selectedCombinationLabels: {}, draftCombinationIds: [], combinationModalPreviousFocus: null, combinationRequestId: 0, classRequestId: 0, page: 0, size: Number(el('#fee-structures-page-size').value) || 10, totalPages: 0, totalElements: 0, requestId: 0, loading: false, saving: false, years: [], levels: [], hasSeniorSecondaryLevel: false, selectedRecord: null, editingRecord: null, confirmationResolver: null, previousFocus: null, appliedFilters: { source: '', academicYearId: '', levelId: '', classId: '', status: '' } };
         bindEvents();
         renderMessage('Loading fees...');
         setSelectLabel('#fee-structures-filter-year', 'Loading academic years...', true);
@@ -90,7 +92,39 @@
         el('#fee-structures-create-form').addEventListener('submit', event => void submitCreateForm(event));
         el('#fee-structures-optional-form').addEventListener('submit', event => void submitCreateForm(event));
         root.querySelector('#fee-create-year').addEventListener('change', () => { state.source = 'MANDATORY'; void loadCreateClasses(); });
-        root.querySelector('#fee-create-level').addEventListener('change', () => { state.source = 'MANDATORY'; void loadCreateClasses(); });
+        root.querySelector('#fee-create-level').addEventListener('change', () => {
+            state.source = 'MANDATORY';
+            resetApplicabilityForLevelChange();
+            void loadCreateClasses();
+        });
+        mandatoryEl('#fee-create-applicability').addEventListener('change', () => void handleApplicabilityChange());
+        mandatoryEl('#fee-create-choose-combinations').addEventListener('click', () => void openCombinationModal());
+        mandatoryEl('#fee-create-combinations-cancel').addEventListener('click', () => closeCombinationModal(false));
+        mandatoryEl('#fee-create-combinations-apply').addEventListener('click', () => applyCombinationSelection());
+        mandatoryEl('#fee-create-combinations-overlay').addEventListener('click', event => {
+            if (event.target === mandatoryEl('#fee-create-combinations-overlay')) closeCombinationModal(false);
+        });
+        mandatoryEl('#fee-create-combinations-overlay').addEventListener('keydown', event => {
+            if (event.key === 'Escape') { event.preventDefault(); closeCombinationModal(false); }
+        });
+        mandatoryEl('#fee-create-combination-search').addEventListener('input', () => renderCombinationOptions());
+        mandatoryEl('#fee-create-combination-select-all').addEventListener('change', event => {
+            const visible = getVisibleCombinationOptions();
+            visible.forEach(item => {
+                const id = String(item.combinationId);
+                if (event.target.checked) state.draftCombinationIds.add(id);
+                else state.draftCombinationIds.delete(id);
+            });
+            renderCombinationOptions();
+        });
+        mandatoryEl('#fee-create-combination-list').addEventListener('change', event => {
+            const checkbox = event.target.closest('input[data-combination-id]');
+            if (!checkbox) return;
+            const id = String(checkbox.dataset.combinationId);
+            if (checkbox.checked) state.draftCombinationIds.add(id);
+            else state.draftCombinationIds.delete(id);
+            updateCombinationModalCount();
+        });
         root.querySelector('#fee-create-start-class').addEventListener('change', () => { state.source = 'MANDATORY';
             const end = el('#fee-create-end-class');
             end.disabled = !el('#fee-create-start-class').value;
@@ -189,10 +223,22 @@
         // that do not apply to the active form, so reset helpers must be null-safe.
         setSelectLabel('#fee-create-start-class', 'Select Level First', true);
         setSelectLabel('#fee-create-end-class', 'Same as Start Class', true);
-        if (state) state.editingRecord = null;
+        if (state) {
+            state.editingRecord = null;
+            state.selectedCombinationIds = [];
+            state.selectedCombinationLabels = {};
+            state.draftCombinationIds = [];
+        }
+        const applicability = mandatoryEl('#fee-create-applicability');
+        if (applicability) applicability.value = '';
+        mandatoryEl('#fee-create-applicability-wrap')?.classList.add('hidden');
+        mandatoryEl('#fee-create-applicability-wrap')?.classList.remove('is-all');
+        mandatoryEl('#fee-create-combination-summary')?.classList.add('hidden');
+        updateCombinationSummary();
     }
 
     async function loadCreateClasses() {
+        const requestId = ++state.classRequestId;
         const year = el('#fee-create-year').value;
         const level = el('#fee-create-level').value;
         const start = el('#fee-create-start-class');
@@ -202,20 +248,225 @@
             setSelectLabel(end, 'Select Start Class First', true);
             return;
         }
+        if (isSeniorSecondaryLevel(level)) {
+            const applicability = mandatoryEl('#fee-create-applicability').value;
+            if (!applicability) {
+                setSelectLabel(start, 'Select Applicability First', true);
+                setSelectLabel(end, 'Select Start Class First', true);
+                return;
+            }
+            if (applicability === 'SELECTED' && !state.selectedCombinationIds.length) {
+                setSelectLabel(start, 'Select Combinations First', true);
+                setSelectLabel(end, 'Select Start Class First', true);
+                return;
+            }
+        }
         setSelectLabel(start, 'Loading classes...', true);
         setSelectLabel(end, 'Select Start Class First', true);
         try {
             const result = await apiGet(API.classes(year, level), { silent: true });
-            if (year !== el('#fee-create-year').value || level !== el('#fee-create-level').value) return;
+            if (requestId !== state.classRequestId || year !== el('#fee-create-year').value || level !== el('#fee-create-level').value) return;
+            if (isSeniorSecondaryLevel(level)) {
+                const currentApplicability = mandatoryEl('#fee-create-applicability').value;
+                if (!currentApplicability || (currentApplicability === 'SELECTED' && !state.selectedCombinationIds.length)) return;
+            }
             const classes = asList(result);
             fillSelect(start, classes, 'Select Start Class', ['classId', 'id'], ['className', 'name', 'classCode']);
             fillSelect(end, classes, 'Same as Start Class', ['classId', 'id'], ['className', 'name', 'classCode']);
             end.disabled = !start.value;
         } catch (error) {
+            if (requestId !== state.classRequestId) return;
             setSelectError(start, 'Unable to load classes');
             setSelectError(end, 'Unable to load classes');
             showCreateError(error?.message || 'Unable to load classes for the selected level.');
         }
+    }
+
+
+    function isSeniorSecondaryLevel(levelId) {
+        return Number(levelId) === SENIOR_SECONDARY_LEVEL_ID;
+    }
+
+    function resetApplicabilityForLevelChange() {
+        state.selectedCombinationIds = [];
+        state.selectedCombinationLabels = {};
+        state.draftCombinationIds = [];
+        const applicability = mandatoryEl('#fee-create-applicability');
+        if (applicability) applicability.value = '';
+        mandatoryEl('#fee-create-applicability-wrap').classList.toggle('hidden', !isSeniorSecondaryLevel(el('#fee-create-level').value));
+        syncCombinationSummaryVisibility();
+        updateCombinationSummary();
+        setSelectLabel('#fee-create-start-class', isSeniorSecondaryLevel(el('#fee-create-level').value) ? 'Select Applicability First' : 'Loading classes...', true);
+        setSelectLabel('#fee-create-end-class', 'Select Start Class First', true);
+    }
+
+    async function handleApplicabilityChange() {
+        const type = mandatoryEl('#fee-create-applicability').value;
+        if (type === 'ALL') { state.selectedCombinationIds = []; state.selectedCombinationLabels = {}; }
+        syncCombinationSummaryVisibility();
+        updateCombinationSummary();
+        clearCreateError();
+        if (type === 'SELECTED') {
+            if (!state.selectedCombinationIds.length) {
+                setSelectLabel('#fee-create-start-class', 'Select Combinations First', true);
+                setSelectLabel('#fee-create-end-class', 'Select Start Class First', true);
+                await openCombinationModal();
+                return;
+            }
+        }
+        await loadCreateClasses();
+    }
+
+    function syncCombinationSummaryVisibility() {
+        const applicability = mandatoryEl('#fee-create-applicability').value;
+        const isSenior = isSeniorSecondaryLevel(el('#fee-create-level').value);
+        const show = isSenior && applicability === 'SELECTED';
+        mandatoryEl('#fee-create-combination-summary').classList.toggle('hidden', !show);
+        mandatoryEl('#fee-create-applicability-wrap').classList.toggle('is-all', isSenior && applicability === 'ALL');
+    }
+
+    function updateCombinationSummary() {
+        const ids = state?.selectedCombinationIds || [];
+        const count = mandatoryEl('#fee-create-combination-count');
+        const names = mandatoryEl('#fee-create-combination-names');
+        if (count) count.textContent = `${ids.length} combination${ids.length === 1 ? '' : 's'} selected`;
+        if (names) {
+            const labels = ids.map(id => {
+                const option = state.combinationOptions.find(item => String(item.combinationId) === String(id));
+                return option ? combinationLabel(option) : (state.selectedCombinationLabels[String(id)] || '');
+            }).filter(Boolean);
+            names.textContent = labels.length ? labels.join(', ') : '';
+        }
+    }
+
+    async function openCombinationModal() {
+        if (!isSeniorSecondaryLevel(el('#fee-create-level').value) || mandatoryEl('#fee-create-applicability').value !== 'SELECTED') return;
+        const overlay = mandatoryEl('#fee-create-combinations-overlay');
+        const dialog = mandatoryEl('#fee-create-combinations-dialog');
+        state.combinationModalPreviousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        state.draftCombinationIds = new Set(state.selectedCombinationIds.map(String));
+        mandatoryEl('#fee-create-combination-search').value = '';
+        clearCombinationModalError();
+        overlay.classList.add('is-visible');
+        overlay.setAttribute('aria-hidden', 'false');
+        document.body.classList.add('modal-open');
+        renderCombinationOptions();
+        window.requestAnimationFrame(() => dialog.focus());
+        if (state.combinationOptionsLoaded) {
+            renderCombinationOptions();
+            return;
+        }
+        const requestId = ++state.combinationRequestId;
+        mandatoryEl('#fee-create-combination-list').innerHTML = '<p class="text-muted mb-0">Loading combinations...</p>';
+        try {
+            const response = await apiGet(API.aLevelCombinations, { silent: true });
+            if (requestId !== state.combinationRequestId || !overlay.classList.contains('is-visible')) return;
+            state.combinationOptions = asList(response).map(item => ({
+                combinationId: item.combinationId ?? item.id,
+                combinationCode: item.combinationCode ?? item.code ?? '',
+                combinationName: item.combinationName ?? item.name ?? ''
+            })).filter(item => item.combinationId != null);
+            state.combinationOptionsLoaded = true;
+            renderCombinationOptions();
+        } catch (error) {
+            if (requestId !== state.combinationRequestId) return;
+            mandatoryEl('#fee-create-combination-list').replaceChildren();
+            const message = document.createElement('p');
+            message.className = 'text-danger mb-0';
+            message.textContent = error?.message || 'Unable to load A-Level combinations.';
+            mandatoryEl('#fee-create-combination-list').appendChild(message);
+        }
+    }
+
+    function getVisibleCombinationOptions() {
+        const query = mandatoryEl('#fee-create-combination-search').value.trim().toLowerCase();
+        return state.combinationOptions.filter(item => !query || `${item.combinationCode} ${item.combinationName}`.toLowerCase().includes(query));
+    }
+
+    function combinationLabel(item) {
+        const code = String(item.combinationCode || '').trim();
+        const name = String(item.combinationName || '').trim();
+        return code && name && name.toLowerCase() !== code.toLowerCase() ? `${code} — ${name}` : (code || name || `Combination ${item.combinationId}`);
+    }
+
+    function renderCombinationOptions() {
+        const list = mandatoryEl('#fee-create-combination-list');
+        if (!list) return;
+        list.replaceChildren();
+        const visible = getVisibleCombinationOptions();
+        if (!visible.length) {
+            const empty = document.createElement('p');
+            empty.className = 'text-muted mb-0';
+            empty.textContent = state.combinationOptions.length ? 'No combinations match your search.' : 'No active A-Level combinations are available.';
+            list.appendChild(empty);
+        } else {
+            const fragment = document.createDocumentFragment();
+            visible.forEach(item => {
+                const row = document.createElement('label');
+                row.className = 'fee-combination-option';
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.dataset.combinationId = String(item.combinationId);
+                checkbox.checked = state.draftCombinationIds.has(String(item.combinationId));
+                const text = document.createElement('span');
+                text.textContent = combinationLabel(item);
+                row.append(checkbox, text);
+                fragment.appendChild(row);
+            });
+            list.appendChild(fragment);
+        }
+        updateCombinationModalCount();
+    }
+
+    function updateCombinationModalCount() {
+        const count = mandatoryEl('#fee-create-combination-selected-count');
+        if (count) count.textContent = `${state.draftCombinationIds.size} selected`;
+        const selectAll = mandatoryEl('#fee-create-combination-select-all');
+        if (selectAll) {
+            const visible = getVisibleCombinationOptions();
+            const selectedVisible = visible.filter(item => state.draftCombinationIds.has(String(item.combinationId))).length;
+            selectAll.checked = visible.length > 0 && selectedVisible === visible.length;
+            selectAll.indeterminate = selectedVisible > 0 && selectedVisible < visible.length;
+        }
+    }
+
+    function applyCombinationSelection() {
+        if (!state.draftCombinationIds.size) {
+            showCombinationModalError('Select at least one A-Level combination.');
+            return;
+        }
+        state.selectedCombinationIds = [...state.draftCombinationIds];
+        state.selectedCombinationLabels = {};
+        state.selectedCombinationIds.forEach(id => {
+            const option = state.combinationOptions.find(item => String(item.combinationId) === String(id));
+            if (option) state.selectedCombinationLabels[String(id)] = combinationLabel(option);
+        });
+        updateCombinationSummary();
+        syncCombinationSummaryVisibility();
+        closeCombinationModal(true);
+        void loadCreateClasses();
+    }
+
+    function closeCombinationModal(applied) {
+        const overlay = mandatoryEl('#fee-create-combinations-overlay');
+        if (!overlay?.classList.contains('is-visible')) return;
+        overlay.classList.remove('is-visible');
+        overlay.setAttribute('aria-hidden', 'true');
+        document.body.classList.remove('modal-open');
+        const focusTarget = state.combinationModalPreviousFocus;
+        state.combinationModalPreviousFocus = null;
+        if (!applied) state.draftCombinationIds = new Set(state.selectedCombinationIds.map(String));
+        window.setTimeout(() => { if (focusTarget?.isConnected) focusTarget.focus(); }, 180);
+    }
+
+    function showCombinationModalError(message) {
+        mandatoryEl('#fee-create-combination-error-text').textContent = message;
+        mandatoryEl('#fee-create-combination-error').classList.remove('hidden');
+    }
+
+    function clearCombinationModalError() {
+        mandatoryEl('#fee-create-combination-error-text').textContent = '';
+        mandatoryEl('#fee-create-combination-error').classList.add('hidden');
     }
 
     async function loadFilterClasses() {
@@ -252,8 +503,23 @@
             const year = el('#fee-create-year').value;
             const level = el('#fee-create-level').value;
             const startClass = el('#fee-create-start-class').value;
-            if (!year || !level || !startClass) { showCreateError('Select an academic year, level, and start class for a mandatory fee.'); return; }
+            if (!year || !level) { showCreateError('Select an academic year and level for a mandatory fee.'); return; }
+            let applicabilityType = null;
+            if (isSeniorSecondaryLevel(level)) {
+                applicabilityType = mandatoryEl('#fee-create-applicability').value;
+                if (!['ALL', 'SELECTED'].includes(applicabilityType)) {
+                    showCreateError('Select how this fee applies to Senior Secondary combinations.'); return;
+                }
+                if (applicabilityType === 'SELECTED' && !state.selectedCombinationIds.length) {
+                    showCreateError('Select at least one A-Level combination for this fee.'); return;
+                }
+            }
+            if (!startClass) { showCreateError('Select a start class for this mandatory fee.'); return; }
             payload = { ...common, academicYearId: Number(year), levelId: Number(level), startClassId: Number(startClass), endClassId: el('#fee-create-end-class').value ? Number(el('#fee-create-end-class').value) : null };
+            if (applicabilityType) {
+                payload.applicabilityType = applicabilityType;
+                payload.applicableCombinationIds = applicabilityType === 'SELECTED' ? [...state.selectedCombinationIds].map(Number) : [];
+            }
             endpoint = state.editingRecord ? `${API.structures}/${encodeURIComponent(state.editingRecord.id)}` : API.structures;
         } else {
             payload = common;
@@ -310,6 +576,8 @@
             if (requestId !== state.requestId) return;
             const payload = unwrapObject(response);
             const rows = asList(Array.isArray(payload) ? payload : (payload.items || payload.content || payload.records));
+            state.hasSeniorSecondaryLevel = payload.hasSeniorSecondaryLevel === true;
+            updateApplicabilityColumnVisibility();
             state.totalElements = numberOr(payload.totalElements ?? payload.totalCount, rows.length);
             state.totalPages = numberOr(payload.totalPages, state.totalElements ? Math.ceil(state.totalElements / state.size) : 0);
             renderRows(rows); updatePagination();
@@ -628,6 +896,24 @@
         if (source === 'MANDATORY') {
             el('#fee-create-year').value = String(record.academicYearId ?? '');
             el('#fee-create-level').value = String(record.levelId ?? '');
+            if (isSeniorSecondaryLevel(record.levelId)) {
+                mandatoryEl('#fee-create-applicability-wrap').classList.remove('hidden');
+                mandatoryEl('#fee-create-applicability').value = record.applicabilityType || '';
+                state.selectedCombinationIds = (record.applicableCombinations || []).map(item => String(item.combinationId)).filter(Boolean);
+                state.selectedCombinationLabels = {};
+                (record.applicableCombinations || []).forEach(item => {
+                    const id = String(item.combinationId ?? '');
+                    const label = [item.combinationCode, item.combinationName].filter(Boolean).join(' — ');
+                    if (id && label) state.selectedCombinationLabels[id] = label;
+                });
+                updateCombinationSummary();
+                syncCombinationSummaryVisibility();
+            } else {
+                mandatoryEl('#fee-create-applicability-wrap').classList.add('hidden');
+                mandatoryEl('#fee-create-applicability').value = '';
+                state.selectedCombinationIds = [];
+                state.selectedCombinationLabels = {};
+            }
             await loadCreateClasses();
             el('#fee-create-start-class').value = String(record.startClassId ?? '');
             el('#fee-create-end-class').value = String(record.endClassId ?? '');
@@ -661,6 +947,11 @@
         } catch (error) { notifyError(error?.message || 'Unable to refresh fee data.'); }
     }
 
+    function updateApplicabilityColumnVisibility() {
+        const heading = el('#fee-structures-applicability-heading');
+        if (heading) heading.hidden = !state.hasSeniorSecondaryLevel;
+    }
+
     function renderRows(rows) {
         const body = el('#fee-structures-table-body'); body.replaceChildren();
         if (!rows.length) { renderMessage('No fees match the selected filters.'); return; }
@@ -685,6 +976,9 @@
             const isOptional = source === 'OPTIONAL';
             appendCell(row, isOptional ? 'Branch-wide' : (record.academicYearName || record.academicYearCode));
             appendCell(row, isOptional ? null : record.levelName);
+            if (state.hasSeniorSecondaryLevel) {
+                appendCell(row, isOptional ? null : applicabilityDisplay(record));
+            }
             const startClassLabel = record.startClassCode || record.startClassName;
             const endClassLabel = record.endClassCode || record.endClassName;
             const classRange = !isOptional && startClassLabel
@@ -718,6 +1012,18 @@
         body.appendChild(fragment);
     }
 
+    function applicabilityDisplay(record) {
+        if (!record.applicabilityType) return '—';
+        const type = String(record.applicabilityType || '').toUpperCase();
+        if (type === 'ALL') return 'All Combinations';
+        if (type !== 'SELECTED') return '—';
+        const combinations = asList(record.applicableCombinations);
+        const codes = combinations.map(item => String(
+            item.combinationCode ?? item.code ?? item.combinationName ?? item.name ?? ''
+        ).trim()).filter(Boolean);
+        return codes.length ? codes.join(', ') : 'Selected Combinations';
+    }
+
     function actionButton(action, id, source, tooltip, className, iconClass) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -745,7 +1051,7 @@
         el('#fee-structures-next').disabled = state.loading || state.page + 1 >= state.totalPages;
     }
     function setTableBusy(busy) { ['#fee-structures-refresh', '#fee-structures-apply-filters', '#fee-structures-reset-filters', '#fee-structures-page-size'].forEach(selector => { el(selector).disabled = busy; }); updatePagination(); }
-    function renderMessage(message) { const body = el('#fee-structures-table-body'); body.replaceChildren(); const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = 11; cell.className = 'text-center py-4 text-muted'; cell.textContent = message; row.appendChild(cell); body.appendChild(row); }
+    function renderMessage(message) { const body = el('#fee-structures-table-body'); body.replaceChildren(); const row = document.createElement('tr'); const cell = document.createElement('td'); cell.colSpan = state?.hasSeniorSecondaryLevel ? 12 : 11; cell.className = 'text-center py-4 text-muted'; cell.textContent = message; row.appendChild(cell); body.appendChild(row); }
     function fillSelect(selectorOrSelect, records, placeholder, idKeys, labelKeys) { const select = typeof selectorOrSelect === 'string' ? el(selectorOrSelect) : selectorOrSelect; const previous = select.value; select.replaceChildren(makeOption('', placeholder)); records.forEach(record => { const id = getValue(record, idKeys); if (id != null && id !== '') select.appendChild(makeOption(String(id), String(getValue(record, labelKeys) ?? id))); }); if ([...select.options].some(option => option.value === previous)) select.value = previous; select.disabled = false; }
     function setSelectLabel(selectorOrSelect, label, disabled) {
         const select = typeof selectorOrSelect === 'string' ? el(selectorOrSelect) : selectorOrSelect;
@@ -767,6 +1073,10 @@
     function clearCreateError() { const box = el('#fee-create-error'); if (box) { box.classList.add('hidden'); el('#fee-create-error-text').textContent = ''; } }
     function notifyError(message) { if (typeof showErrorMessage === 'function') showErrorMessage(message); else console.error(message); }
     function notifySuccess(message) { if (typeof window.showSuccessMessage === 'function') window.showSuccessMessage(message); else if (typeof window.showToast === 'function') window.showToast(message, 'success'); else console.info(message); }
+    function mandatoryEl(selector) {
+        return root.querySelector(selector);
+    }
+
     function el(selector) {
         if (state?.source === 'OPTIONAL') {
             if (selector === '#fee-structures-create-form') selector = '#fee-structures-optional-form';

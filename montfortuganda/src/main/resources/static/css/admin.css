@@ -13731,3 +13731,126 @@ body.erp-modal-open{
         transition: none;
     }
 }
+
+/* Senior Secondary fee applicability selector — scoped to Fee Structures. */
+#ba-fee-structures-view #fee-structures-create-form > .fee-create-class-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    margin-bottom: 0.75rem;
+}
+#ba-fee-structures-view .fee-create-applicability-wrap {
+    display: grid;
+    grid-template-columns: minmax(210px, 0.8fr) minmax(0, 1.8fr);
+    align-items: end;
+    gap: 0.75rem 1rem;
+    margin: 0 0 0.75rem;
+}
+#ba-fee-structures-view .fee-create-applicability-type,
+#ba-fee-structures-view .fee-create-combination-summary {
+    min-width: 0;
+    margin: 0;
+}
+#ba-fee-structures-view .fee-create-combination-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 2.35rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid #dbe5f2;
+    border-radius: 0.45rem;
+    background: #f7faff;
+}
+#ba-fee-structures-view .fee-create-combination-summary-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.1rem;
+    color: #334155;
+    font-size: 0.86rem;
+}
+#ba-fee-structures-view .fee-create-combination-summary-text span {
+    overflow-wrap: anywhere;
+    color: #64748b;
+    font-size: 0.78rem;
+}
+#ba-fee-structures-view #fee-create-choose-combinations {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
+#ba-fee-structures-view .fee-combinations-dialog {
+    width: min(620px, calc(100vw - 32px));
+}
+#ba-fee-structures-view .fee-combinations-body {
+    padding: 1.1rem 1.25rem;
+}
+#ba-fee-structures-view .fee-combinations-search-label {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: #334155;
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+#ba-fee-structures-view .fee-combinations-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin: 0.85rem 0 0.45rem;
+    color: #475569;
+    font-size: 0.85rem;
+}
+#ba-fee-structures-view .fee-combination-check-all {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin: 0;
+    font-weight: 600;
+}
+#ba-fee-structures-view .fee-combination-check-all input,
+#ba-fee-structures-view .fee-combination-option input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: #1d4ed8;
+}
+#ba-fee-structures-view .fee-combinations-list {
+    max-height: min(330px, 48vh);
+    overflow-y: auto;
+    border: 1px solid #dbe3ee;
+    border-radius: 0.45rem;
+    background: #fff;
+}
+#ba-fee-structures-view .fee-combination-option {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-height: 2.65rem;
+    margin: 0;
+    padding: 0.45rem 0.75rem;
+    border-bottom: 1px solid #edf1f6;
+    color: #334155;
+    cursor: pointer;
+    font-weight: 500;
+}
+#ba-fee-structures-view .fee-combination-option:last-child { border-bottom: 0; }
+#ba-fee-structures-view .fee-combination-option:hover { background: #f5f8fd; }
+#ba-fee-structures-view .fee-combinations-overlay .employee-confirm-actions { justify-content: flex-end; }
+@media (max-width: 767.98px) {
+    #ba-fee-structures-view .fee-create-applicability-wrap {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #ba-fee-structures-view .fee-create-combination-summary {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}
+@media (max-width: 575.98px) {
+    #ba-fee-structures-view #fee-structures-create-form > .fee-create-class-row {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+#ba-fee-structures-view .fee-create-applicability-wrap.is-all {
+    grid-template-columns: minmax(0, 1fr);
+}

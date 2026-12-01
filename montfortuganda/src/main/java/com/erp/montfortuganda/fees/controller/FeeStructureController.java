@@ -48,6 +48,10 @@ public class FeeStructureController {
  @PostMapping("/{id:\\d+}/active") public ResponseEntity<ApiResponse<FeeStructureResponse>> setMandatoryActive(@PathVariable @Positive Long id,@RequestParam boolean active) {
   return ok(ApiResponse.success(active ? "Mandatory fee activated." : "Mandatory fee deactivated.",service.setMandatoryActive(id,active)));
  }
+ @GetMapping("/a-level-combinations") public ResponseEntity<ApiResponse<List<FeeStructureCombinationResponse>>> aLevelCombinations() {
+  return ok(ApiResponse.success("Active Senior Secondary course combinations fetched.", service.availableAlevelCombinations()));
+ }
+
  @GetMapping("/available-classes") public ResponseEntity<ApiResponse<List<com.erp.montfortuganda.school.dto.SchoolClassResponse>>> classes(
   @RequestParam(required=false) @Positive Long academicYearId,@RequestParam @Positive Integer levelId) {
   return ok(ApiResponse.success("Available classes fetched.",service.availableClasses(academicYearId,levelId)));

@@ -8,6 +8,7 @@ import com.erp.montfortuganda.fees.entity.ErpFeeStructure.StructureStatus;
 import com.erp.montfortuganda.fees.repository.*;
 import com.erp.montfortuganda.school.dto.SchoolClassResponse;
 import com.erp.montfortuganda.school.entity.*;
+import com.erp.montfortuganda.school.repository.ErpALevelCombinationRepository;
 import com.erp.montfortuganda.school.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.*;
@@ -28,6 +29,7 @@ public class FeeStructureService {
  private final AcademicYearRepository years;
  private final SchoolClassRepository classes;
  private final LevelRepository levels;
+ private final ErpALevelCombinationRepository combinations;
  private final CurrentUserService currentUser;
  private final BranchAccessService branchAccess;
 
@@ -96,9 +98,18 @@ public class FeeStructureService {
   int from = (int) Math.min((long) p * s, total);
   int to = (int) Math.min((long) from + s, total);
   List<CombinedFeeListItemResponse> pageItems = List.copyOf(all.subList(from, to));
+  boolean hasSeniorSecondaryLevel = branches.findByIdWithLevels(branch)
+      .map(b -> b.getBranchLevels() != null && b.getBranchLevels().stream()
+          .filter(Objects::nonNull)
+          .map(BranchLevel::getLevel)
+          .filter(Objects::nonNull)
+          .anyMatch(level -> level.getStatus() != null && level.getStatus() == 1
+              && Objects.equals(level.getLevelId(), A_LEVEL_ID)))
+      .orElse(false);
+
   return new CombinedFeeListResponse(pageItems, p, s, total, totalPages,
       p == 0, totalPages == 0 || p >= totalPages - 1,
-      p < totalPages - 1, p > 0);
+      p < totalPages - 1, p > 0, hasSeniorSecondaryLevel);
  }
 
  private boolean matchesSearch(String query, String... values) {
@@ -124,7 +135,8 @@ public class FeeStructureService {
       e.getFeeName(), e.getFeeType(), e.getFeeCode(), e.getAmount(),
       e.getChargingFrequency() == null ? null : e.getChargingFrequency().name(),
       e.getVersionNo(), e.getStructureStatus() == null ? null : e.getStructureStatus().name(),
-      e.getActive(), e.getPublishedAt(), e.getRemarks(), e.getCreatedAt(), e.getUpdatedAt());
+      e.getActive(), e.getPublishedAt(), e.getRemarks(), e.getCreatedAt(), e.getUpdatedAt(),
+      e.getApplicabilityType() == null ? null : e.getApplicabilityType().name(), combinationResponses(e));
  }
 
  private CombinedFeeListItemResponse optionalListResponse(ErpFeeStructureItem i) {
@@ -134,7 +146,7 @@ public class FeeStructureService {
       i.getFeeName(), i.getFeeType(), i.getFeeCode(), i.getAmount(),
       i.getChargingFrequency() == null ? null : i.getChargingFrequency().name(),
       null, i.getStructureStatus() == null ? null : i.getStructureStatus().name(),
-      i.getActive(), null, i.getRemarks(), i.getCreatedAt(), i.getUpdatedAt());
+      i.getActive(), null, i.getRemarks(), i.getCreatedAt(), i.getUpdatedAt(), null, null);
  }
 
  public FeeStructureResponse get(Long id){return response(require(id,currentBranch()));}
@@ -158,6 +170,7 @@ public class FeeStructureService {
   e.setFeeName(name);e.setFeeType(type);e.setFeeCode(code);e.setAmount(money(r.amount()));e.setChargingFrequency(r.chargingFrequency());
   e.setVersionNo(nextVersion(branch,year.getAcademicYearId(),level.getLevelId(),start.getClassId(),name,type));
   e.setStructureStatus(StructureStatus.DRAFT);e.setActive(true);e.setRemarks(clean(r.remarks()));e.setCreatedBy(uid);e.setUpdatedBy(uid);
+  applyApplicability(e, level, r.applicabilityType(), r.applicableCombinationIds(), branch);
   return response(structures.saveAndFlush(e));
  }
  @Transactional public FeeStructureResponse update(Long id,FeeStructureUpdateRequest r) {
@@ -172,11 +185,13 @@ public class FeeStructureService {
   e.setAcademicYear(year);e.setLevel(level);e.setStartClass(start);e.setEndClass(end);
   e.setFeeName(required(r.feeName(),"Fee name"));e.setFeeType(required(r.feeType(),"Fee type").toUpperCase(Locale.ROOT));e.setFeeCode(normalizeCode(r.feeCode()));
   e.setAmount(money(r.amount()));e.setChargingFrequency(r.chargingFrequency());e.setRemarks(clean(r.remarks()));e.setUpdatedBy(currentUserId());
+  applyApplicability(e, level, r.applicabilityType(), r.applicableCombinationIds(), branch);
   return response(structures.saveAndFlush(e));
  }
  @Transactional public FeeStructureResponse publish(Long id) {
   ErpFeeStructure e=require(id,currentBranch());
   if(e.getStructureStatus()==StructureStatus.ARCHIVED) throw conflict("Archived fee definitions cannot be published.");
+  validateStoredApplicability(e);
   if(e.getFeeName()==null||e.getFeeName().isBlank()||e.getFeeType()==null||e.getFeeType().isBlank()||e.getAmount()==null)
     throw bad("Fee name, type and amount are required before publishing.");
   e.setStructureStatus(StructureStatus.PUBLISHED);e.setPublishedAt(LocalDateTime.now());e.setUpdatedBy(currentUserId());
@@ -191,6 +206,15 @@ public class FeeStructureService {
   e.setActive(active);
   e.setUpdatedBy(currentUserId());
   return response(structures.saveAndFlush(e));
+ }
+
+ public List<FeeStructureCombinationResponse> availableAlevelCombinations() {
+  Integer branch = currentBranch();
+  return combinations.findAllByBranch_BranchIdAndActiveTrueOrderByCombinationCodeAsc(branch)
+      .stream()
+      .map(c -> new FeeStructureCombinationResponse(
+          c.getCombinationId(), c.getCombinationCode(), c.getCombinationName()))
+      .toList();
  }
 
  public List<SchoolClassResponse> availableClasses(Long yearId,Integer levelId) {
@@ -265,7 +289,8 @@ public class FeeStructureService {
   e.getLevel().getLevelId(),e.getLevel().getLevelName(),e.getStartClass().getClassId(),e.getStartClass().getClassName(),
   e.getEndClass()==null?null:e.getEndClass().getClassId(),e.getEndClass()==null?null:e.getEndClass().getClassName(),
   e.getFeeName(),e.getFeeType(),e.getFeeCode(),e.getAmount(),e.getChargingFrequency(),e.getVersionNo(),e.getStructureStatus(),e.getActive(),
-  e.getPublishedAt(),e.getRemarks(),e.getRowVersion(),e.getCreatedAt(),e.getUpdatedAt());}
+  e.getPublishedAt(),e.getRemarks(),e.getRowVersion(),e.getCreatedAt(),e.getUpdatedAt(),
+  e.getApplicabilityType()==null?null:e.getApplicabilityType().name(),combinationResponses(e));}
  private FeeStructureListItemResponse listResponse(ErpFeeStructure e){return new FeeStructureListItemResponse(e.getFeeStructureId(),
   e.getAcademicYear().getAcademicYearId(),e.getAcademicYear().getAcademicYearCode(),e.getAcademicYear().getAcademicYearName(),
   e.getLevel().getLevelId(),e.getLevel().getLevelName(),e.getStartClass().getClassId(),e.getStartClass().getClassName(),
@@ -275,6 +300,134 @@ public class FeeStructureService {
  private FeeStructureItemResponse itemResponse(ErpFeeStructureItem i){return new FeeStructureItemResponse(i.getFeeStructureItemId(),i.getBranch().getBranchId(),
   i.getFeeType(), i.getFeeCode(), i.getFeeName(), i.getAmount(), i.getChargingFrequency(),
   i.getStructureStatus(), i.getActive(), i.getRemarks(), i.getRowVersion(), i.getCreatedAt(), i.getUpdatedAt());}
+ private static final Integer A_LEVEL_ID = 4;
+
+ private void applyApplicability(ErpFeeStructure fee, Level level, String rawType,
+                                 List<Long> requestedIds, Integer branchId) {
+  boolean aLevel = Objects.equals(level.getLevelId(), A_LEVEL_ID);
+  boolean hasType = rawType != null && !rawType.isBlank();
+  boolean hasIds = requestedIds != null && !requestedIds.isEmpty();
+
+  if (!aLevel) {
+   if (hasType || hasIds) {
+    throw bad("Course-combination applicability is only supported for Senior Secondary.");
+   }
+   fee.setApplicabilityType(null);
+   fee.getCombinationMappings().clear();
+   return;
+  }
+
+  if (!hasType) {
+   throw bad("Select whether this Senior Secondary fee applies to ALL or SELECTED course combinations.");
+  }
+
+  ErpFeeStructure.ApplicabilityType type;
+  try {
+   type = ErpFeeStructure.ApplicabilityType.valueOf(rawType.trim().toUpperCase(Locale.ROOT));
+  } catch (IllegalArgumentException ex) {
+   throw bad("Applicability type must be ALL or SELECTED.");
+  }
+
+  Set<Long> ids = requestedIds == null ? Set.of() : new LinkedHashSet<>(requestedIds);
+  if (requestedIds != null && ids.size() != requestedIds.size()) {
+   throw bad("Duplicate course-combination IDs are not allowed.");
+  }
+
+  if (type == ErpFeeStructure.ApplicabilityType.ALL && !ids.isEmpty()) {
+   throw bad("Do not send selected combination IDs when applicability is ALL.");
+  }
+  if (type == ErpFeeStructure.ApplicabilityType.SELECTED && ids.isEmpty()) {
+   throw bad("Select at least one active course combination when applicability is SELECTED.");
+  }
+
+  List<ErpALevelCombination> available = combinations
+      .findAllByBranch_BranchIdAndActiveTrueOrderByCombinationCodeAsc(branchId);
+  Map<Long, ErpALevelCombination> byId = new HashMap<>();
+  for (ErpALevelCombination combination : available) {
+   byId.put(combination.getCombinationId(), combination);
+  }
+  if (!byId.keySet().containsAll(ids)) {
+   throw bad("One or more selected combinations are inactive or do not belong to this branch.");
+  }
+
+  fee.setApplicabilityType(type);
+  synchronizeCombinationMappings(
+      fee, type == ErpFeeStructure.ApplicabilityType.SELECTED ? ids : Set.of(), byId);
+ }
+
+ private void synchronizeCombinationMappings(ErpFeeStructure fee, Set<Long> requestedIds,
+                                              Map<Long, ErpALevelCombination> availableById) {
+  Long userId = currentUserId();
+  Map<Long, ErpFeeStructureCombination> existingByCombinationId = new HashMap<>();
+  for (ErpFeeStructureCombination mapping : fee.getCombinationMappings()) {
+   if (mapping.getCombination() != null) {
+    existingByCombinationId.put(mapping.getCombination().getCombinationId(), mapping);
+   }
+  }
+
+  fee.getCombinationMappings().removeIf(mapping -> mapping.getCombination() == null
+      || !requestedIds.contains(mapping.getCombination().getCombinationId()));
+
+  for (Long combinationId : requestedIds.stream().sorted().toList()) {
+   ErpFeeStructureCombination existing = existingByCombinationId.get(combinationId);
+   if (existing != null && fee.getCombinationMappings().contains(existing)) {
+    existing.setUpdatedBy(userId);
+    existing.setUpdatedAt(LocalDateTime.now());
+    continue;
+   }
+
+   ErpFeeStructureCombination mapping = new ErpFeeStructureCombination();
+   mapping.setFeeStructure(fee);
+   mapping.setCombination(availableById.get(combinationId));
+   mapping.setCreatedBy(userId);
+   mapping.setUpdatedBy(userId);
+   fee.getCombinationMappings().add(mapping);
+  }
+ }
+
+ private void validateStoredApplicability(ErpFeeStructure fee) {
+  if (!Objects.equals(fee.getLevel().getLevelId(), A_LEVEL_ID)) {
+   if (fee.getApplicabilityType() != null || !fee.getCombinationMappings().isEmpty()) {
+    throw bad("Non-Senior Secondary fees cannot have course-combination applicability.");
+   }
+   return;
+  }
+  if (fee.getApplicabilityType() == null) {
+   throw bad("Senior Secondary fee applicability must be configured before publishing.");
+  }
+  if (fee.getApplicabilityType() == ErpFeeStructure.ApplicabilityType.ALL
+      && !fee.getCombinationMappings().isEmpty()) {
+   throw bad("An ALL-combinations fee cannot contain selected combination mappings.");
+  }
+  if (fee.getApplicabilityType() == ErpFeeStructure.ApplicabilityType.SELECTED) {
+   if (fee.getCombinationMappings().isEmpty()) {
+    throw bad("A SELECTED-combinations fee must contain at least one combination.");
+   }
+   for (ErpFeeStructureCombination mapping : fee.getCombinationMappings()) {
+    ErpALevelCombination combination = mapping.getCombination();
+    if (combination == null
+        || !Objects.equals(combination.getBranch().getBranchId(), fee.getBranch().getBranchId())
+        || !Boolean.TRUE.equals(combination.getActive())) {
+     throw bad("Selected combinations must be active and belong to the fee's branch.");
+    }
+   }
+  }
+ }
+
+ private List<FeeStructureCombinationResponse> combinationResponses(ErpFeeStructure fee) {
+  if (fee.getCombinationMappings() == null || fee.getCombinationMappings().isEmpty()) {
+   return List.of();
+  }
+  return fee.getCombinationMappings().stream()
+      .map(ErpFeeStructureCombination::getCombination)
+      .filter(Objects::nonNull)
+      .sorted(Comparator.comparing(ErpALevelCombination::getCombinationCode,
+          Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER)))
+      .map(c -> new FeeStructureCombinationResponse(
+          c.getCombinationId(), c.getCombinationCode(), c.getCombinationName()))
+      .toList();
+ }
+
  private Integer currentBranch(){return branchAccess.getValidatedBranchId(currentUser.getCurrentUserContext());}
  private Long currentUserId(){Integer id=currentUser.getCurrentUserContext().getUserId();return id==null?null:id.longValue();}
  private String required(String s,String label){if(s==null||s.isBlank())throw bad(label+" is required.");return s.trim();}
