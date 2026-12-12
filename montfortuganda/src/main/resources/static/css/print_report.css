@@ -252,6 +252,21 @@ body {
     grid-template-columns: 1fr 1fr 1fr;
 }
 
+#print-receipt-wrapper #a_level_combination_container {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+}
+
+#print-receipt-wrapper #a_level_combination_container .grid-item {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+#print-receipt-wrapper #a_level_combination_container .grid-item .value {
+    overflow-wrap: anywhere;
+}
+
 #print-receipt-wrapper .full-width {
     grid-template-columns: 1fr;
 }
@@ -382,8 +397,9 @@ body {
     }
 
     @page {
-        size: auto;
-        margin: 15mm 10mm 4mm 10mm;
+        size: A4 portrait;
+        /* The repeated table footer occupies document flow; keep a modest page margin. */
+        margin: 12mm 10mm 12mm 10mm;
     }
 
     body {
@@ -465,9 +481,6 @@ body {
         padding: 5px 10px;
     }
 
-    #print-receipt-wrapper .footer-space {
-        height: 75px;
-    }
 
     #print-receipt-wrapper .value {
         font-size: 0.75rem;
@@ -511,23 +524,39 @@ body {
         letter-spacing: 0 !important;
     }
 
+    /* Repeat the security footer as part of the print table, not as a fixed overlay. */
+    #print-receipt-wrapper .print-table tfoot {
+        display: table-footer-group !important;
+    }
+
+    #print-receipt-wrapper .print-table tfoot > tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+    }
+
+    #print-receipt-wrapper .print-table tfoot > tr > td {
+        padding: 0 !important;
+        border: none !important;
+    }
+
     #print-receipt-wrapper .print-footer {
         display: flex !important;
+        position: static !important;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 15px;
-        margin: 0;
-        position: fixed !important;
-        bottom: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        padding: 10px 0 10px 0 !important;
-        height: auto !important;
+        gap: 10px;
+        width: 100%;
+        box-sizing: border-box;
+        margin: 0 !important;
+        padding: 3px 0 0 !important;
+        min-height: 0;
         font-size: 0.5rem;
+        line-height: 1.2;
         color: #475569;
         border-top: 1px dashed #cbd5e1;
         background: #fff;
-        z-index: 9999 !important;
+        break-inside: avoid;
+        page-break-inside: avoid;
     }
 
     #print-receipt-wrapper .print-footer .footer-text {
@@ -540,6 +569,13 @@ body {
         color: #94a3b8;
         white-space: nowrap;
     }
+
+    #print-receipt-wrapper .print-footer .footer-reference {
+        display: block;
+        margin-top: 2px;
+        font-weight: 600;
+        color: #334155;
+    }
 }
 
 /* =========================================================
@@ -551,5 +587,19 @@ body {
 @media screen {
     body.print-receipt-loading #print-receipt-wrapper {
         visibility: hidden;
+    }
+}
+
+
+@media print {
+    body.print-receipt-loading #print-receipt-wrapper {
+        visibility: visible !important;
+    }
+
+    /* Never include the global screen-only action overlay in the receipt. */
+    .erp-action-feedback,
+    body.erp-action-in-progress::after {
+        display: none !important;
+        content: none !important;
     }
 }

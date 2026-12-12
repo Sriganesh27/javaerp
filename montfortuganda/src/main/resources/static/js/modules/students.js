@@ -5124,7 +5124,7 @@
 
     function maximumStudentDobIso() {
         const today = new Date();
-        const year = today.getFullYear() - 3;
+        const year = today.getFullYear() - 1;
         const month = today.getMonth();
         const day = Math.min(
             today.getDate(),
@@ -8200,7 +8200,7 @@
 
         if (dob && dob > maximumStudentDobIso()) {
             const message =
-                'Student must be at least three years old.';
+                'Student must be at least one year old.';
             setManageFieldError(dobField, message);
             errors.push({ field: dobField, message });
         }

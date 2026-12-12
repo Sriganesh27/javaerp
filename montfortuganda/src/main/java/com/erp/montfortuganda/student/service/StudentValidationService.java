@@ -462,9 +462,17 @@ public class StudentValidationService {
             );
         }
 
-        if (request.dateOfBirth().isAfter(LocalDate.now())) {
+        LocalDate registrationDate = LocalDate.now();
+
+        if (request.dateOfBirth().isAfter(registrationDate)) {
             throw new BadRequestException(
                     "Student date of birth cannot be in the future."
+            );
+        }
+
+        if (request.dateOfBirth().isAfter(registrationDate.minusYears(1))) {
+            throw new BadRequestException(
+                    "Student must be at least one year old on the registration date."
             );
         }
 

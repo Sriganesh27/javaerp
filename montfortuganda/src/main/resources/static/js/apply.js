@@ -83,15 +83,30 @@ document.addEventListener("DOMContentLoaded", () => {
     const exactToday = new Date();
     exactToday.setHours(23, 59, 59, 999);
 
-    // For Date of Birth (Max allowed is Dec 31st of Current Year - 4)
-    const maxDobYear = currentYear - 4;
-    const exactMaxDob = new Date(maxDobYear, 11, 31, 23, 59, 59, 999);
+    // Date of Birth must be at least one year before the actual
+    // application date (today), not based on the academic/calendar year.
+    const applicationToday = new Date();
+    const maxDobYear = applicationToday.getFullYear() - 1;
+    const maxDobMonth = applicationToday.getMonth();
+    const maxDobDay = Math.min(
+        applicationToday.getDate(),
+        new Date(maxDobYear, maxDobMonth + 1, 0).getDate()
+    );
+    const exactMaxDob = new Date(
+        maxDobYear,
+        maxDobMonth,
+        maxDobDay,
+        23,
+        59,
+        59,
+        999
+    );
 
     // 1. Date of Birth Picker
     createErpCalendar("input[name='dob']", {
-        maxDate: exactMaxDob,      // Blocks any date younger than Dec 31 of (Year-4)
+        maxDate: exactMaxDob,      // Student must have completed one year by today
         minYear: currentYear - 25,
-        maxYear: maxDobYear,       // Updates the dropdown so it stops at (Year-4)
+        maxYear: maxDobYear,       // Stops the DOB year dropdown at the one-year cutoff
         footerActions: ['today', 'clear', 'close']
     });
 

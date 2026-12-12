@@ -56,6 +56,8 @@ public class ApplicationCreateDTO {
 
     @NotNull(message = "Gender is required")
     private ErpApplication.Gender gender;
+
+    @NotNull(message = "Student date of birth is required")
     private LocalDate dateOfBirth;
     @PastOrPresent(message = "Date of Registration cannot be in the future")
     private LocalDate dateOfRegistration;

@@ -4,6 +4,10 @@ import com.erp.montfortuganda.admission.entity.ErpApplication;
 import com.erp.montfortuganda.admission.repository.ErpApplicationRepository;
 import com.erp.montfortuganda.exception.ResourceNotFoundException;
 import com.erp.montfortuganda.school.entity.Branch;
+import com.erp.montfortuganda.school.entity.ErpALevelCombination;
+import com.erp.montfortuganda.student.entity.ErpStudentALevelSelection;
+import com.erp.montfortuganda.student.repository.ErpStudentALevelSelectionRepository;
+import com.erp.montfortuganda.student.bulkimport.reference.StudentEducationClassNormalizer;
 import com.erp.montfortuganda.school.service.FileStorageService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -17,6 +21,7 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Receipt-specific public application data and branding.
@@ -31,18 +36,21 @@ public class PublicApplicationReceiptService {
 
     private final PublicApplicationService publicApplicationService;
     private final ErpApplicationRepository applicationRepository;
+    private final ErpStudentALevelSelectionRepository aLevelSelectionRepository;
     private final FileStorageService fileStorageService;
     private final Path publicStorageRoot;
 
     public PublicApplicationReceiptService(
             PublicApplicationService publicApplicationService,
             ErpApplicationRepository applicationRepository,
+            ErpStudentALevelSelectionRepository aLevelSelectionRepository,
             FileStorageService fileStorageService,
             @Value("${erp.storage.location:uploads}")
             String publicStorageLocation
     ) {
         this.publicApplicationService = publicApplicationService;
         this.applicationRepository = applicationRepository;
+        this.aLevelSelectionRepository = aLevelSelectionRepository;
         this.fileStorageService = fileStorageService;
         this.publicStorageRoot =
                 Path.of(publicStorageLocation)
@@ -73,11 +81,56 @@ public class PublicApplicationReceiptService {
         Map<String, Object> receiptData =
                 copyData(existingResponse.get("data"));
 
+        String educationLevel = String.valueOf(
+                receiptData.getOrDefault("level", "")
+        );
+        String classCode = String.valueOf(
+                receiptData.getOrDefault("class_code", "")
+        );
+        String normalizedLevel = normalizeEducationLevel(educationLevel);
+        String normalizedClass = normalizeClass(classCode, normalizedLevel);
+        boolean validLevelClassPair =
+                StudentEducationClassNormalizer.classBelongsToLevel(
+                        normalizedLevel,
+                        normalizedClass
+                );
+
+        // These flags are the backend's authoritative display decisions.
+        // The frontend must render them without re-evaluating education rules.
+        receiptData.put("show_school_day_type", false);
+        receiptData.put("school_day_type", null);
+        receiptData.put("show_a_level_combination", false);
+        receiptData.put("a_level_combination_code", null);
+        receiptData.put("a_level_combination_name", null);
+        receiptData.put("a_level_principal_subject_1", null);
+        receiptData.put("a_level_principal_subject_2", null);
+        receiptData.put("a_level_principal_subject_3", null);
+        receiptData.put("a_level_subsidiary_subject", null);
+        receiptData.put("a_level_selection_status", null);
+
+        // School Day Type is applicable only to a valid Nursery/class pair.
+        if (validLevelClassPair
+                && StudentEducationClassNormalizer.LEVEL_NURSERY.equals(normalizedLevel)) {
+            receiptData.put("show_school_day_type", true);
+            receiptData.put(
+                    "school_day_type",
+                    StringUtils.hasText(application.getSchoolDayType())
+                            ? application.getSchoolDayType()
+                            : "FULL_DAY"
+            );
+        }
+
+        // A' Level combinations are applicable only to valid S5/S6 classes.
+        if (validLevelClassPair
+                && StudentEducationClassNormalizer.LEVEL_SENIOR_SECONDARY.equals(normalizedLevel)) {
+            addALevelCombinationDetails(receiptData, application);
+        }
+
+        // Guardian visibility is determined from all meaningful stored fields,
+        // independently of the selected primary contact type.
         receiptData.put(
-                "school_day_type",
-                application.getSchoolDayType() == null
-                        ? "FULL_DAY"
-                        : application.getSchoolDayType()
+                "guardian_details_available",
+                hasGuardianDetails(receiptData)
         );
         receiptData.put(
                 "application_status",
@@ -160,6 +213,152 @@ public class PublicApplicationReceiptService {
         response.put("data", receiptData);
 
         return response;
+    }
+
+    private String normalizeEducationLevel(String levelName) {
+        if (!StringUtils.hasText(levelName)) {
+            return null;
+        }
+
+        try {
+            // Public application labels may include a descriptive suffix such
+            // as "(A' Level)"; the canonical level is the prefix.
+            String canonicalLabel = levelName.replaceFirst(
+                    "\\s*\\([^)]*\\)\\s*$",
+                    ""
+            ).trim();
+            return StudentEducationClassNormalizer.normalizeLevel(canonicalLabel);
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    private String normalizeClass(
+            String classCode,
+            String normalizedLevel
+    ) {
+        if (!StringUtils.hasText(classCode)
+                || !StringUtils.hasText(normalizedLevel)) {
+            return null;
+        }
+
+        try {
+            return StudentEducationClassNormalizer.normalizeClass(
+                    classCode,
+                    normalizedLevel
+            );
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Returns true when at least one meaningful guardian field is populated.
+     * This intentionally does not depend on primary_contact_type.
+     */
+    private boolean hasGuardianDetails(Map<String, Object> receiptData) {
+        String[] guardianTextFields = {
+                "guardian_name",
+                "guardian_relation",
+                "guardian_contact",
+                "guardian_email",
+                "guardian_occupation",
+                "guardian_education",
+                "guardian_location"
+        };
+
+        for (String field : guardianTextFields) {
+            Object value = receiptData.get(field);
+            if (value != null && StringUtils.hasText(value.toString())) {
+                return true;
+            }
+        }
+
+        return receiptData.get("guardian_age") != null;
+    }
+
+    /**
+     * Adds the current application selection for its exact branch, academic
+     * year and class. PENDING and CONFIRMED are both printable statuses.
+     */
+    private void addALevelCombinationDetails(
+            Map<String, Object> receiptData,
+            ErpApplication application
+    ) {
+        if (application.getBranch() == null
+                || application.getAcademicYearId() == null
+                || application.getBranchClassId() == null) {
+            return;
+        }
+
+        Integer applicationBranchId =
+                application.getBranch().getBranchId();
+        if (applicationBranchId == null) {
+            return;
+        }
+
+        aLevelSelectionRepository
+                .findFirstByApplication_ApplicationIdAndAcademicYear_AcademicYearIdAndSchoolClass_ClassIdAndStatusInOrderByCreatedAtDesc(
+                        application.getApplicationId(),
+                        application.getAcademicYearId(),
+                        application.getBranchClassId(),
+                        ErpStudentALevelSelectionRepository.CURRENT_STATUSES
+                )
+                .filter(selection -> selection.getBranch() != null
+                        && Objects.equals(
+                                selection.getBranch().getBranchId(),
+                                applicationBranchId
+                        ))
+                .ifPresent(selection -> {
+                    ErpALevelCombination combination =
+                            selection.getCombination();
+
+                    if (combination == null) {
+                        return;
+                    }
+
+                    receiptData.put("show_a_level_combination", true);
+                    receiptData.put(
+                            "a_level_combination_code",
+                            safeValue(combination.getCombinationCode())
+                    );
+                    receiptData.put(
+                            "a_level_combination_name",
+                            safeValue(combination.getCombinationName())
+                    );
+                    receiptData.put(
+                            "a_level_principal_subject_1",
+                            subjectName(combination.getPrincipalSubject1())
+                    );
+                    receiptData.put(
+                            "a_level_principal_subject_2",
+                            subjectName(combination.getPrincipalSubject2())
+                    );
+                    receiptData.put(
+                            "a_level_principal_subject_3",
+                            subjectName(combination.getPrincipalSubject3())
+                    );
+                    receiptData.put(
+                            "a_level_subsidiary_subject",
+                            subjectName(combination.getSubsidiarySubject())
+                    );
+                    receiptData.put(
+                            "a_level_selection_status",
+                            enumName(selection.getStatus())
+                    );
+                });
+    }
+
+    private String subjectName(
+            com.erp.montfortuganda.school.entity.ErpSubject subject
+    ) {
+        return subject == null
+                ? ""
+                : safeValue(subject.getSubjectName());
+    }
+
+    private String safeValue(String value) {
+        return value == null ? "" : value;
     }
 
     /**

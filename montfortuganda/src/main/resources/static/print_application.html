@@ -40,7 +40,9 @@
         </a>
 
         <button class="btn-print"
-                id="triggerPrintBtn">
+                id="triggerPrintBtn"
+                type="button"
+                disabled>
             Print Official Receipt
         </button>
     </div>
@@ -222,33 +224,23 @@
 
                                 </div>
 
-                                <div class="grid-row two-col">
+                                <div class="grid-row two-col"
+                                     id="education_placement_row">
 
                                     <div class="grid-item no-bottom">
-                                        <span class="label">
-                                            Applied Class
-                                        </span>
-
-                                        <span class="value"
-                                              id="applied_class">
-                                            -
-                                        </span>
+                                        <span class="label">Level</span>
+                                        <span class="value" id="level">-</span>
                                     </div>
 
                                     <div class="grid-item no-bottom">
+                                        <span class="label">Applied Class</span>
+                                        <span class="value" id="applied_class">-</span>
+                                    </div>
+
+                                    <div class="grid-item no-bottom hidden-element"
+                                         id="school_day_type_container">
                                         <span class="label">School Day Type</span>
                                         <span class="value" id="school_day_type">-</span>
-                                    </div>
-
-                                    <div class="grid-item no-bottom">
-                                        <span class="label">
-                                            Level
-                                        </span>
-
-                                        <span class="value"
-                                              id="level">
-                                            -
-                                        </span>
                                     </div>
 
                                 </div>
@@ -271,6 +263,30 @@
 
                         </div>
                     </div>
+
+                    <div class="form-section hidden-element"
+                         id="a_level_combination_section">
+                        <div class="form-section-title">
+                            A' LEVEL SUBJECT COMBINATION
+                        </div>
+
+                        <div class="grid-row two-col"
+                             id="a_level_combination_container">
+                            <div class="grid-item full-width">
+                                <span class="label">Combination</span>
+                                <span class="value" id="a_level_combination">-</span>
+                            </div>
+                            <div class="grid-item">
+                                <span class="label">Principal Subjects</span>
+                                <span class="value" id="a_level_principal_subjects">-</span>
+                            </div>
+                            <div class="grid-item">
+                                <span class="label">Subsidiary Subject</span>
+                                <span class="value" id="a_level_subsidiary_subject">-</span>
+                            </div>
+                        </div>
+                    </div>
+
 
                     <div class="form-section">
                         <div class="form-section-title">
@@ -397,46 +413,48 @@
 
                         </div>
 
+                        <div id="guardian_profile_container"
+                             class="hidden-element">
                         <div class="profile-header">
                             GUARDIAN'S PROFILE
                         </div>
 
-                        <div class="grid-row three-col">
+                        <div class="grid-row three-col" id="guardian_fields_row">
 
-                            <div class="grid-item">
+                            <div class="grid-item hidden-element" id="guardian_name_item">
                                 <span class="label">Name</span>
                                 <span class="value" id="guardian_name">-</span>
                             </div>
 
-                            <div class="grid-item">
+                            <div class="grid-item hidden-element" id="guardian_relation_item">
                                 <span class="label">Relationship</span>
                                 <span class="value" id="guardian_relation">-</span>
                             </div>
 
-                            <div class="grid-item">
+                            <div class="grid-item hidden-element" id="guardian_contact_item">
                                 <span class="label">Contact Number</span>
                                 <span class="value" id="guardian_contact">-</span>
                             </div>
 
-                            <div class="grid-item">
+                            <div class="grid-item hidden-element" id="guardian_email_item">
                                 <span class="label">Email Address</span>
                                 <span class="value" id="guardian_email">-</span>
                             </div>
 
-                            <div class="grid-item">
+                            <div class="grid-item hidden-element" id="guardian_occupation_item">
                                 <span class="label">Occupation</span>
                                 <span class="value" id="guardian_occupation">-</span>
                             </div>
 
-                            <div class="grid-item">
+                            <div class="grid-item hidden-element" id="guardian_edu_age_item">
                                 <span class="label">Education &amp; Age</span>
                                 <span class="value" id="guardian_edu_age">-</span>
                             </div>
 
                         </div>
 
-                        <div class="grid-row full-width">
-                            <div class="grid-item no-bottom">
+                        <div class="grid-row full-width hidden-element" id="guardian_location_row">
+                            <div class="grid-item no-bottom hidden-element" id="guardian_location_item">
                                 <span class="label">
                                     Guardian Location / Address
                                 </span>
@@ -446,6 +464,7 @@
                                     -
                                 </span>
                             </div>
+                        </div>
                         </div>
 
                     </div>
@@ -493,6 +512,7 @@
 
                         </div>
                     </div>
+
 
                     <div class="form-section">
 
@@ -596,28 +616,19 @@
         <tfoot>
         <tr>
             <td>
-                <div class="footer-space"></div>
+                <div class="print-footer">
+                    <div class="footer-text">
+                        <strong>Official System-Generated Receipt of Montfort Brothers, Uganda.</strong>
+                        Please present this document along with your reference number at the administration office.
+                        <span class="footer-reference">Application Ref: <strong id="footer_ref_number">-</strong></span>
+                    </div>
+                    <div class="footer-time">
+                        Generated on: <span id="generated_timestamp"></span>
+                    </div>
+                </div>
             </td>
         </tr>
         </tfoot>
-
-    </table>
-
-    <div class="print-footer">
-
-        <div class="footer-text">
-            <strong>
-                Official System-Generated Receipt of Montfort Brothers, Uganda.
-            </strong>
-            Please present this document along with your reference number at the administration office.
-        </div>
-
-        <div class="footer-time">
-            Generated on:
-            <span id="generated_timestamp"></span>
-        </div>
-
-    </div>
 
 </div>
 

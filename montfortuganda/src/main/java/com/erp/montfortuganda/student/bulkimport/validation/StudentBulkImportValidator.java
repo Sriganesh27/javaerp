@@ -1039,9 +1039,7 @@ public class StudentBulkImportValidator
         if (
                 dateOfBirth != null
                         && joiningDate != null
-                        && !dateOfBirth.isBefore(
-                        joiningDate
-                )
+                        && !dateOfBirth.isBefore(joiningDate)
         ) {
             addError(
                     errors,
@@ -1049,6 +1047,23 @@ public class StudentBulkImportValidator
                     row.getDateOfBirth(),
                     "STUDENT_DATE_ORDER_INVALID",
                     "Date of Birth must be before the Admission Date."
+            );
+            return;
+        }
+
+        // For bulk imports, the row's Admission Date is the student's
+        // registration date and is therefore the age eligibility reference.
+        if (
+                dateOfBirth != null
+                        && joiningDate != null
+                        && dateOfBirth.isAfter(joiningDate.minusYears(1))
+        ) {
+            addError(
+                    errors,
+                    StudentExcelHeaders.DATE_OF_BIRTH,
+                    row.getDateOfBirth(),
+                    "STUDENT_MINIMUM_AGE_NOT_MET",
+                    "Student must be at least one year old on the Admission Date."
             );
         }
     }

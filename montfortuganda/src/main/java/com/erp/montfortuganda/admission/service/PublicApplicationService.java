@@ -125,6 +125,26 @@ public class PublicApplicationService {
 
         LocalDate today = LocalDate.now();
 
+        // Public applications must meet the minimum age on the actual
+        // submission date, not on the selected academic-year start date.
+        if (dto.getDateOfBirth() == null) {
+            throw new IllegalArgumentException(
+                    "Student date of birth is required."
+            );
+        }
+
+        if (dto.getDateOfBirth().isAfter(today)) {
+            throw new IllegalArgumentException(
+                    "Student date of birth cannot be in the future."
+            );
+        }
+
+        if (dto.getDateOfBirth().isAfter(today.minusYears(1))) {
+            throw new IllegalArgumentException(
+                    "Student must be at least one year old on the application date."
+            );
+        }
+
         if (!isAdmissionOpenForAcademicYear(
                 academicYear,
                 today
